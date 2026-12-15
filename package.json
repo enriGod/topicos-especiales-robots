@@ -1,22 +1,16 @@
 {
-  "name": "sistema-batallas-robots-distribuidos",
+  "name": "modulo-3-garaje-finanzas",
   "version": "1.0.0",
   "private": true,
-  "type": "module",
-  "description": "Sistema Distribuido de Batallas de Robots Virtuales en Línea (4 Módulos Node.js + Angular + MongoDB + Docker)",
+  "description": "Módulo 3: Garaje, Jugador y Finanzas (Luis Fuentes) — Node.js + Angular 19 + MongoDB + Docker",
   "scripts": {
-    "test:tienda": "npm --prefix services/modulo-1-tienda/backend test",
-    "test:chatarreria": "npm --prefix services/modulo-2-chatarreria/backend test",
-    "test:garaje": "npm --prefix services/modulo-3-garaje/backend test",
-    "test:arena": "npm --prefix services/modulo-4-arena/backend test",
-    "test:unit": "npm run test:tienda && npm run test:chatarreria && npm run test:garaje && npm run test:arena",
-    "test:e2e": "vitest run tests/e2e",
-    "build:frontends": "npm --prefix services/modulo-1-tienda/frontend run build && npm --prefix services/modulo-2-chatarreria/frontend run build && npm --prefix services/modulo-3-garaje/frontend run build && npm --prefix services/modulo-4-arena/frontend run build",
-    "docker:up": "docker compose up --build",
-    "docker:down": "docker compose down -v"
-  },
-  "devDependencies": {
-    "mongodb-memory-server": "^10.1.4",
-    "vitest": "^3.1.1"
+    "test": "npm --prefix backend test",
+    "test:backend": "npm --prefix backend test",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend start",
+    "build:frontend": "npm --prefix frontend run build",
+    "docker:up": "docker compose up --build -d",
+    "docker:down": "docker compose down",
+    "docker:reset": "docker compose down -v && docker compose up --build -d"
   }
 }

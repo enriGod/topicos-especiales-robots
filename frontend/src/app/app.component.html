@@ -1,0 +1,1622 @@
+<a class="skip-link visually-hidden" href="#contenido-principal">Saltar al contenido principal</a>
+
+<!-- ========================================================================
+     HEADER — Identidad del Piloto, Selector, Billetera y Navegación Externa
+     ======================================================================== -->
+<header class="app-header">
+  <div class="header-inner">
+    <div class="header-brand-row">
+      <div class="brand-identity">
+        <div class="pilot-crest" aria-hidden="true">
+          <span class="pilot-crest-text">{{ pilotInitials() }}</span>
+        </div>
+        <div class="brand-titles">
+          <p class="module-kicker">MÓDULO 3 · LUIS FUENTES · GARAJE Y FINANZAS</p>
+          <h1 class="app-title">
+            Garaje del Piloto: <span class="pilot-highlight">{{ activePilotName() }}</span>
+          </h1>
+        </div>
+      </div>
+
+      <div class="header-status-cluster">
+        <div class="wallet-badge" aria-label="Saldo disponible en billetera">
+          <span class="wallet-dot" aria-hidden="true"></span>
+          <span class="wallet-label">Billetera</span>
+          <strong class="wallet-value">{{ formatCurrency(jugador()?.saldo ?? 0) }}</strong>
+        </div>
+
+        @if (jugador()?.bancarrota) {
+          <span class="bankruptcy-pill" role="status">
+            <span aria-hidden="true">⚠</span> BANCARROTA
+          </span>
+        }
+      </div>
+    </div>
+
+    <div class="header-controls-row">
+      <nav class="module-nav" aria-label="Acceso rápido a módulos del equipo">
+        <a class="nav-pill nav-tienda" [href]="externalModuleUrl('tienda')" target="_blank" rel="noopener">
+          <span aria-hidden="true">◆</span> Tienda Oficial
+        </a>
+        <a class="nav-pill nav-chatarreria" [href]="externalModuleUrl('chatarreria')" target="_blank" rel="noopener">
+          <span aria-hidden="true">⚙</span> Chatarrería
+        </a>
+        <span class="nav-pill nav-garaje nav-active" aria-current="page">
+          <span aria-hidden="true">⬡</span> Garaje (Activo)
+        </span>
+        <a class="nav-pill nav-arena" [href]="externalModuleUrl('arena')" target="_blank" rel="noopener">
+          <span aria-hidden="true">⚔</span> Arena de Combate
+        </a>
+      </nav>
+
+      <div class="pilot-switcher">
+        <label for="pilot-selector" class="pilot-switcher-label">Piloto</label>
+        <select
+          id="pilot-selector"
+          class="form-select pilot-select"
+          [value]="activeJugadorId()"
+          (change)="onSelectPilot($event)"
+          [disabled]="isLoading()"
+        >
+          @for (pilot of availablePilots(); track pilot.id) {
+            <option [value]="pilot.id">{{ pilot.nombre }} (#{{ pilot.id.slice(-4) }})</option>
+          }
+        </select>
+        <button
+          type="button"
+          class="btn btn-primary btn-sm"
+          (click)="openNuevoPilotoDialog()"
+          [disabled]="isMutating()"
+        >
+          + Nuevo Piloto
+        </button>
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm"
+          (click)="selectWorkspaceTab('integracion')"
+        >
+          Integración
+        </button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- ========================================================================
+     MAIN CONTENT — KPI Deck + Anchor-Positioned Tabs + Views
+     ======================================================================== -->
+<main id="contenido-principal" class="main-shell" tabindex="-1">
+  @if (loadError(); as errorMsg) {
+    <section class="alert-banner alert-error" role="alert">
+      <div class="alert-copy">
+        <span aria-hidden="true">⚠</span>
+        <div>
+          <strong>Error de comunicación con Garaje API:</strong> {{ errorMsg }}
+        </div>
+      </div>
+      <button type="button" class="btn btn-sm btn-danger" (click)="refreshAll()">Reintentar</button>
+    </section>
+  }
+
+  @if (jugador()?.bancarrota) {
+    <section class="alert-banner alert-bankruptcy" role="alert">
+      <div class="alert-copy">
+        <span aria-hidden="true">⚠</span>
+        <div>
+          <strong>Alerta de Bancarrota Activa:</strong> El piloto no dispone de robots activos ni liquidez suficiente. Realiza un abono en la billetera o ensambla un nuevo prototipo para volver a competir.
+        </div>
+      </div>
+      <button type="button" class="btn btn-sm btn-warning" (click)="openNuevoRobotDialog()">
+        + Nuevo Prototipo
+      </button>
+    </section>
+  }
+
+  <!-- ================= PILOT TELEMETRY KPI DECK ================= -->
+  <section class="kpi-deck" aria-label="Resumen operativo del garaje">
+    <article class="kpi-card kpi-emerald">
+      <div class="kpi-top">
+        <span class="kpi-label">Liquidez de Billetera</span>
+        <span class="badge" [class.badge-emerald]="!jugador()?.bancarrota" [class.badge-crimson]="jugador()?.bancarrota">
+          {{ jugador()?.bancarrota ? '⚠ Quiebra' : '✓ Solvente' }}
+        </span>
+      </div>
+      <strong class="kpi-value">{{ formatCurrency(jugador()?.saldo ?? 0) }}</strong>
+      <p class="kpi-meta">{{ jugador()?.historial_financiero?.length ?? 0 }} movimientos registrados</p>
+    </article>
+
+    <article class="kpi-card kpi-sky">
+      <div class="kpi-top">
+        <span class="kpi-label">Flota Activa</span>
+        <span class="badge badge-sky">{{ robots().length }} unidad{{ robots().length === 1 ? '' : 'es' }}</span>
+      </div>
+      <strong class="kpi-value">{{ totalFleetPower() }} PTS</strong>
+      <p class="kpi-meta">Potencia total combinada (Ataque + Defensa)</p>
+    </article>
+
+    <article class="kpi-card kpi-indigo">
+      <div class="kpi-top">
+        <span class="kpi-label">Bodega de Repuestos</span>
+        @if (criticalPartsCount() > 0) {
+          <span class="badge badge-crimson">⚠ {{ criticalPartsCount() }} crítica{{ criticalPartsCount() === 1 ? '' : 's' }}</span>
+        } @else {
+          <span class="badge badge-cyan">Óptimo</span>
+        }
+      </div>
+      <strong class="kpi-value">{{ inventario().length }} pieza{{ inventario().length === 1 ? '' : 's' }}</strong>
+      <p class="kpi-meta">Listas para equipar en el robot activo</p>
+    </article>
+
+    <article class="kpi-card kpi-amber">
+      <div class="kpi-top">
+        <span class="kpi-label">Valoración del Hangar</span>
+        <button
+          type="button"
+          class="btn-info-trigger"
+          popovertarget="tip-reembolso"
+          aria-label="Información sobre reembolso por descarte"
+        >
+          ?
+        </button>
+      </div>
+      <strong class="kpi-value">{{ formatCurrency(totalFleetValuation()) }}</strong>
+      <p class="kpi-meta">Reembolso robot activo (40%): {{ formatCurrency(activeRobotRefundEstimate()) }}</p>
+    </article>
+  </section>
+
+  <!-- ================= ANCHOR-POSITIONED WORKSPACE TABS ================= -->
+  <div class="workspace-tabs-bar">
+    <div class="anchor-tablist" role="tablist" aria-label="Secciones del Garaje">
+      <button
+        id="tab-hangar"
+        type="button"
+        role="tab"
+        class="anchor-tab"
+        [attr.aria-selected]="activeWorkspaceTab() === 'hangar'"
+        [attr.tabindex]="activeWorkspaceTab() === 'hangar' ? 0 : -1"
+        (click)="selectWorkspaceTab('hangar')"
+        (keydown)="onWorkspaceTabKeydown($event, 'hangar')"
+      >
+        <span aria-hidden="true">⬡</span>
+        <span>Hangar &amp; Ensamblador 2D/3D</span>
+        <span class="tab-count">{{ robots().length }}</span>
+      </button>
+
+      <button
+        id="tab-finanzas"
+        type="button"
+        role="tab"
+        class="anchor-tab"
+        [attr.aria-selected]="activeWorkspaceTab() === 'finanzas'"
+        [attr.tabindex]="activeWorkspaceTab() === 'finanzas' ? 0 : -1"
+        (click)="selectWorkspaceTab('finanzas')"
+        (keydown)="onWorkspaceTabKeydown($event, 'finanzas')"
+      >
+        <span aria-hidden="true">◈</span>
+        <span>Billetera y Finanzas</span>
+        <span class="tab-count">{{ jugador()?.historial_financiero?.length ?? 0 }}</span>
+      </button>
+
+      <button
+        id="tab-integracion"
+        type="button"
+        role="tab"
+        class="anchor-tab"
+        [attr.aria-selected]="activeWorkspaceTab() === 'integracion'"
+        [attr.tabindex]="activeWorkspaceTab() === 'integracion' ? 0 : -1"
+        (click)="selectWorkspaceTab('integracion')"
+        (keydown)="onWorkspaceTabKeydown($event, 'integracion')"
+      >
+        <span aria-hidden="true">⇄</span>
+        <span>Integración con Equipo</span>
+        <span class="tab-count">10 APIs</span>
+      </button>
+    </div>
+
+    <div class="workspace-quick-actions">
+      <button
+        type="button"
+        class="btn btn-sm btn-ghost"
+        (click)="refreshAll()"
+        [disabled]="isLoading() || isMutating()"
+      >
+        {{ isLoading() ? 'Sincronizando…' : '↻ Sincronizar' }}
+      </button>
+      <button
+        type="button"
+        class="btn btn-sm btn-primary"
+        (click)="openNuevoRobotDialog()"
+        [disabled]="isMutating()"
+      >
+        + Nuevo Prototipo
+      </button>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       TAB PANEL 1: HANGAR & ENSAMBLADOR 2D/3D (Split Layout Figura 3)
+       ====================================================================== -->
+  <div
+    role="tabpanel"
+    aria-labelledby="tab-hangar"
+    [hidden]="activeWorkspaceTab() !== 'hangar'"
+  >
+    <div class="garage-split">
+      <!-- LEFT COLUMN: ROBOT ACTIVO & ENSAMBLADOR 2D/3D -->
+      <section class="panel panel-robot" aria-labelledby="robot-activo-heading">
+        <header class="panel-header">
+          <div>
+            <p class="panel-eyebrow">BAHÍA DE ENSAMBLAJE 2D/3D</p>
+            <h2 id="robot-activo-heading" class="panel-title">
+              {{ activeRobot()?.nombre_robot || 'Sin robot activo' }}
+            </h2>
+          </div>
+
+          <div class="panel-header-actions">
+            <button
+              type="button"
+              class="btn-info-trigger"
+              popovertarget="tip-chasis-nudo"
+              aria-label="Información sobre atributos nativos de Chasis Nudo"
+            >
+              ?
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-primary"
+              (click)="openNuevoRobotDialog()"
+              [disabled]="isMutating()"
+            >
+              + Nuevo Prototipo
+            </button>
+          </div>
+        </header>
+
+        <!-- Robot Selector Strip -->
+        <div class="robot-selector-strip" role="group" aria-label="Robots activos en el garaje">
+          @for (robot of robots(); track robot.robot_id) {
+            <button
+              type="button"
+              class="robot-tab"
+              [class.robot-tab-active]="activeRobot()?.robot_id === robot.robot_id"
+              [attr.aria-pressed]="activeRobot()?.robot_id === robot.robot_id"
+              (click)="selectRobot(robot.robot_id)"
+            >
+              <span class="robot-tab-top">
+                <span class="robot-tab-name">{{ robot.nombre_robot }}</span>
+                <span class="badge badge-sky">{{ robot.tipo_chasis }}</span>
+              </span>
+              <span class="robot-tab-meta">
+                ATK {{ robot.fuerza_total }} · DEF {{ robot.defensa_total }} · HP {{ robot.hp_actual }}%
+              </span>
+            </button>
+          } @empty {
+            <p class="empty-inline-hint">No hay robots activos registrados para este piloto.</p>
+          }
+        </div>
+
+        <!-- Interactive 2D/3D Isometric SVG Robot Hangar -->
+        <app-robot-visualizer
+          [robot]="activeRobot()"
+          [viewMode]="visualizerMode()"
+          [previewDamage]="previewDamage()"
+          (viewModeChange)="visualizerMode.set($event)"
+          (previewDamageChange)="previewDamage.set($event)"
+        />
+
+        @if (activeRobot(); as robot) {
+          <!-- Atributos Totales con Barras Base vs Equipo -->
+          <section class="stats-panel" aria-labelledby="atributos-heading">
+            <div class="sub-heading-row">
+              <h3 id="atributos-heading" class="sub-heading">ATRIBUTOS TOTALES</h3>
+              <span class="sub-hint">Base de chasis + accesorios equipados</span>
+            </div>
+
+            <dl class="stats-list">
+              <div class="stat-metric-block">
+                <div class="stat-metric-head">
+                  <dt>Fuerza</dt>
+                  <dd class="stat-value stat-fuerza">{{ fuerzaBreakdown() }}</dd>
+                </div>
+                <div class="dual-meter" aria-hidden="true">
+                  <span class="dual-meter-base meter-atk-base" [style.inline-size.%]="fuerzaBasePct()"></span>
+                  <span class="dual-meter-bonus meter-atk-bonus" [style.inline-size.%]="fuerzaEquipPct()"></span>
+                </div>
+              </div>
+
+              <div class="stat-metric-block">
+                <div class="stat-metric-head">
+                  <dt>Defensa</dt>
+                  <dd class="stat-value stat-defensa">{{ defensaBreakdown() }}</dd>
+                </div>
+                <div class="dual-meter" aria-hidden="true">
+                  <span class="dual-meter-base meter-def-base" [style.inline-size.%]="defensaBasePct()"></span>
+                  <span class="dual-meter-bonus meter-def-bonus" [style.inline-size.%]="defensaEquipPct()"></span>
+                </div>
+              </div>
+
+              <div class="stat-metric-block">
+                <div class="stat-metric-head">
+                  <dt>Salud Total</dt>
+                  <dd class="health-inline">
+                    <span class="stat-value" [class.text-critical]="robot.hp_actual < 25">
+                      {{ robot.hp_actual }}% HP
+                    </span>
+                    @if (robot.hp_actual < 25) {
+                      <span class="badge badge-crimson">⚠ Riesgo Embargo</span>
+                    }
+                    <span class="valuation-note">
+                      Valor {{ formatCurrency(robot.precio_original) }}
+                    </span>
+                  </dd>
+                </div>
+                <progress
+                  class="hp-progress"
+                  [class.hp-mid]="robot.hp_actual < 60 && robot.hp_actual >= 25"
+                  [class.hp-critical]="robot.hp_actual < 25"
+                  [value]="robot.hp_actual"
+                  max="100"
+                  [attr.aria-label]="'Salud total de ' + robot.nombre_robot + ': ' + robot.hp_actual + ' por ciento'"
+                >
+                  {{ robot.hp_actual }}%
+                </progress>
+              </div>
+            </dl>
+          </section>
+
+          <!-- Equipamiento Activo (Slots) -->
+          <section class="equipment-section" aria-labelledby="equipamiento-heading">
+            <div class="sub-heading-row">
+              <h3 id="equipamiento-heading" class="sub-heading">
+                EQUIPAMIENTO ACTIVO ({{ robot.piezas_equipadas.length }})
+              </h3>
+              <span class="sub-hint">Desequipa para devolver al almacén</span>
+            </div>
+
+            @if (robot.piezas_equipadas.length > 0) {
+              <div class="cards-grid">
+                @for (pieza of robot.piezas_equipadas; track pieza.item_id + '-' + $index) {
+                  <article class="card slot-card">
+                    <header class="card-header">
+                      <div>
+                        <p class="slot-kicker">Slot {{ $index + 1 }}</p>
+                        <h4 class="item-name">{{ pieza.nombre }}</h4>
+                      </div>
+                      <span class="badge badge-sky">{{ pieza.slot || pieza.tipo }}</span>
+                    </header>
+
+                    <div class="card-body">
+                      <div class="item-stats-line">
+                        @if (pieza.fuerza > 0) {
+                          <span class="stat-chip chip-atk">ATK +{{ pieza.fuerza }}</span>
+                        }
+                        @if (pieza.defensa > 0) {
+                          <span class="stat-chip chip-def">DEF +{{ pieza.defensa }}</span>
+                        }
+                      </div>
+                      <div class="item-hp-row">
+                        <span class="hp-text" [class.text-critical]="pieza.hp_actual < 25">
+                          HP: {{ pieza.hp_actual }}%
+                        </span>
+                        @if (pieza.hp_actual < 25) {
+                          <span class="badge badge-crimson">⚠ Crítico</span>
+                        }
+                      </div>
+                    </div>
+
+                    <footer class="card-footer">
+                      <span class="origin-tag">{{ pieza.origen || 'EQUIPADO' }}</span>
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-ghost"
+                        [disabled]="isMutating()"
+                        (click)="desequiparPieza(pieza)"
+                      >
+                        Desequipar
+                      </button>
+                    </footer>
+                  </article>
+                }
+              </div>
+            } @else {
+              <p class="empty-box">
+                Este robot opera con chasis nudo. Equipa armas o escudos desde el inventario de repuestos.
+              </p>
+            }
+          </section>
+
+          <!-- Robot Destructive / Test Actions Bar -->
+          <div class="robot-actions-bar">
+            <button
+              type="button"
+              class="btn btn-danger"
+              [disabled]="isMutating()"
+              (click)="openDescartarRobotDialog()"
+            >
+              Descartar / Vender (40%)
+            </button>
+            <button
+              type="button"
+              class="btn btn-warning"
+              [disabled]="isMutating()"
+              (click)="openEmbargoDialog()"
+            >
+              Simular Embargo &lt;25%
+            </button>
+            <button
+              type="button"
+              class="btn-info-trigger"
+              popovertarget="tip-embargo"
+              aria-label="Explicación de la regla de embargo menor al 25% HP"
+            >
+              ?
+            </button>
+          </div>
+        }
+      </section>
+
+      <!-- RIGHT COLUMN: INVENTARIO DE REPUESTOS + NAVEGACIÓN A COMPAÑEROS -->
+      <section class="panel panel-inventory" aria-labelledby="inventario-heading">
+        <header class="panel-header">
+          <div>
+            <p class="panel-eyebrow">ALMACÉN Y LOGÍSTICA DE PIEZAS</p>
+            <h2 id="inventario-heading" class="panel-title">
+              Inventario de Repuestos ({{ filteredInventario().length }}/{{ inventario().length }})
+            </h2>
+          </div>
+
+          <button
+            type="button"
+            class="btn btn-sm btn-emerald"
+            [disabled]="isMutating()"
+            (click)="openCompraHubDialog()"
+          >
+            + Compra Hub
+          </button>
+        </header>
+
+        <!-- Semantic <search> + Category Pills -->
+        <search class="inventory-search-bar" aria-label="Filtrar inventario de repuestos">
+          <label for="inv-search-input" class="visually-hidden">Buscar pieza por nombre o tipo</label>
+          <input
+            id="inv-search-input"
+            type="search"
+            class="form-input"
+            placeholder="Buscar repuesto (Laser, Chasis, Escudo…)"
+            [value]="inventoryQuery()"
+            (input)="onInventorySearch($event)"
+          />
+          <div class="filter-pills" role="group" aria-label="Filtrar repuestos por categoría">
+            @for (cat of ['TODOS', 'ARMA', 'ESCUDO', 'CHASIS', 'CHATARRERIA']; track cat) {
+              <button
+                type="button"
+                class="filter-pill"
+                [class.filter-pill-active]="inventoryFilter() === cat"
+                [attr.aria-pressed]="inventoryFilter() === cat"
+                (click)="inventoryFilter.set($any(cat))"
+              >
+                {{ cat === 'TODOS' ? 'Todos' : cat === 'CHATARRERIA' ? 'Chatarrería' : cat }}
+              </button>
+            }
+          </div>
+        </search>
+
+        @if (filteredInventario().length > 0) {
+          <div class="cards-grid inventory-grid">
+            @for (pieza of filteredInventario(); track pieza.item_id + '-' + $index) {
+              <article class="card inventory-card">
+                <header class="card-header">
+                  <div>
+                    <h3 class="item-name">{{ pieza.nombre }}</h3>
+                    <p class="item-type">{{ pieza.tipo }}</p>
+                  </div>
+                  <span
+                    class="badge"
+                    [class.badge-cyan]="pieza.origen === 'TIENDA'"
+                    [class.badge-crimson]="pieza.origen === 'CHATARRERIA'"
+                    [class.badge-slate]="pieza.origen !== 'TIENDA' && pieza.origen !== 'CHATARRERIA'"
+                  >
+                    {{ pieza.origen }}
+                  </span>
+                </header>
+
+                <div class="card-body">
+                  <div class="item-stats-line">
+                    <span class="stat-chip chip-atk">ATK +{{ pieza.fuerza }}</span>
+                    <span class="stat-chip chip-def">DEF +{{ pieza.defensa }}</span>
+                    @if (pieza.precio_original > 0) {
+                      <span class="stat-chip chip-price">{{ formatCurrency(pieza.precio_original) }}</span>
+                    }
+                  </div>
+
+                  <div class="part-hp-block">
+                    <div class="item-hp-row">
+                      <span class="hp-text" [class.text-critical]="pieza.hp_actual < 25">
+                        HP: {{ pieza.hp_actual }}%
+                      </span>
+                      @if (pieza.hp_actual < 25) {
+                        <span class="badge badge-crimson">⚠ Crítico &lt;25%</span>
+                      }
+                    </div>
+                    <progress
+                      class="hp-progress"
+                      [class.hp-mid]="pieza.hp_actual < 60 && pieza.hp_actual >= 25"
+                      [class.hp-critical]="pieza.hp_actual < 25"
+                      [value]="pieza.hp_actual"
+                      max="100"
+                      [attr.aria-label]="'Integridad de ' + pieza.nombre + ': ' + pieza.hp_actual + ' por ciento'"
+                    >
+                      {{ pieza.hp_actual }}%
+                    </progress>
+                  </div>
+                </div>
+
+                <footer class="card-footer">
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-primary btn-full"
+                    [disabled]="!activeRobot() || isMutating()"
+                    (click)="equiparPieza(pieza)"
+                  >
+                    {{ activeRobot() ? 'Equipar en ' + activeRobot()?.nombre_robot : 'Crea un robot primero' }}
+                  </button>
+                </footer>
+              </article>
+            }
+          </div>
+        } @else if (inventario().length > 0) {
+          <p class="empty-box">
+            No hay repuestos que coincidan con el filtro actual. Prueba con otra categoría o limpia la búsqueda.
+          </p>
+        } @else {
+          <p class="empty-box">
+            Tu inventario está vacío. Visita la Tienda Oficial, La Chatarrería o usa <strong>+ Compra Hub</strong> para añadir piezas.
+          </p>
+        }
+
+        <!-- Prominent Cross-Module Navigation CTAs (Figura 3 — URLs configurables) -->
+        <section class="cross-nav-section" aria-labelledby="navegacion-cruzada-heading">
+          <div class="sub-heading-row">
+            <h3 id="navegacion-cruzada-heading" class="sub-heading">CONEXIÓN CON MÓDULOS DEL EQUIPO</h3>
+            <button
+              type="button"
+              class="btn btn-sm btn-ghost"
+              (click)="selectWorkspaceTab('integracion')"
+            >
+              Configurar URLs
+            </button>
+          </div>
+          <div class="cta-stack">
+            <a class="cta-btn cta-tienda" [href]="externalModuleUrl('tienda')" target="_blank" rel="noopener">
+              <span class="cta-title">IR A TIENDA OFICIAL →</span>
+              <span class="cta-desc">Módulo 1 (Yisheng) · {{ integrationUrls().tiendaWeb }}</span>
+            </a>
+
+            <a class="cta-btn cta-chatarreria" [href]="externalModuleUrl('chatarreria')" target="_blank" rel="noopener">
+              <span class="cta-title">IR A LA CHATARRERÍA →</span>
+              <span class="cta-desc">Módulo 2 (Reciclaje) · {{ integrationUrls().chatarreriaWeb }}</span>
+            </a>
+
+            <a class="cta-btn cta-arena" [href]="externalModuleUrl('arena')" target="_blank" rel="noopener">
+              <span class="cta-title">ENTRAR A LA ARENA →</span>
+              <span class="cta-desc">Módulo 4 (Italo Visconti) · {{ integrationUrls().arenaWeb }}</span>
+            </a>
+          </div>
+        </section>
+      </section>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       TAB PANEL 2: BILLETERA Y MOVIMIENTOS FINANCIEROS
+       ====================================================================== -->
+  <div
+    role="tabpanel"
+    aria-labelledby="tab-finanzas"
+    [hidden]="activeWorkspaceTab() !== 'finanzas'"
+  >
+    <section class="panel wallet-section" aria-labelledby="billetera-heading">
+      <header class="panel-header">
+        <div>
+          <p class="panel-eyebrow">CONTROL FINANCIERO DEL JUGADOR</p>
+          <h2 id="billetera-heading" class="panel-title">Billetera y Movimientos Financieros</h2>
+        </div>
+        <div class="wallet-summary-chips">
+          <span class="badge badge-emerald">Saldo: {{ formatCurrency(jugador()?.saldo ?? 0) }}</span>
+          <span class="badge badge-sky">Movimientos: {{ jugador()?.historial_financiero?.length ?? 0 }}</span>
+        </div>
+      </header>
+
+      <div class="wallet-grid">
+        <section class="wallet-form-card" aria-labelledby="operacion-billetera-heading">
+          <h3 id="operacion-billetera-heading" class="sub-heading">OPERACIÓN RÁPIDA DE BILLETERA</h3>
+
+          <div class="preset-row" role="group" aria-label="Atajos rápidos de saldo">
+            <button
+              type="button"
+              class="btn btn-sm btn-emerald"
+              (click)="applyWalletPreset('PREMIO_VICTORIA', 300, 'Premio por victoria en Arena')"
+            >
+              +$300 Victoria
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-ghost"
+              (click)="applyWalletPreset('PREMIO_PARTICIPACION', 100, 'Premio por participación en Arena')"
+            >
+              +$100 Participación
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-ghost"
+              (click)="applyWalletPreset('REPARACION', 100, 'Servicio de mantenimiento en hangar')"
+            >
+              -$100 Reparación
+            </button>
+          </div>
+
+          <form
+            id="wallet-form"
+            class="form-grid"
+            [formGroup]="walletForm"
+            (ngSubmit)="submitWalletOperation()"
+            novalidate
+          >
+            <div class="field">
+              <label for="wallet-tipo" class="field-label">Tipo de operación</label>
+              <p id="wallet-tipo-hint" class="field-hint">
+                Créditos suman saldo; débitos validan liquidez antes de descontar.
+              </p>
+              <select
+                id="wallet-tipo"
+                class="form-select"
+                formControlName="tipo_operacion"
+                [class.user-invalid-fallback]="isInvalid(walletForm.controls.tipo_operacion, walletSubmitted())"
+                [attr.aria-invalid]="isInvalid(walletForm.controls.tipo_operacion, walletSubmitted()) ? 'true' : null"
+                aria-describedby="wallet-tipo-hint"
+                required
+              >
+                <optgroup label="Créditos (Abonos y Premios)">
+                  <option value="ABONO">ABONO (+)</option>
+                  <option value="INYECCION">INYECCIÓN (+)</option>
+                  <option value="PREMIO_VICTORIA">PREMIO VICTORIA (+)</option>
+                  <option value="PREMIO_PARTICIPACION">PREMIO PARTICIPACIÓN (+)</option>
+                  <option value="REEMBOLSO">REEMBOLSO (+)</option>
+                </optgroup>
+                <optgroup label="Débitos (Cobros y Gastos)">
+                  <option value="COBRO">COBRO (-)</option>
+                  <option value="COMPRA">COMPRA (-)</option>
+                  <option value="REPARACION">REPARACIÓN (-)</option>
+                  <option value="PUJA">PUJA (-)</option>
+                </optgroup>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="wallet-monto" class="field-label">Monto (USD)</label>
+              <p id="wallet-monto-hint" class="field-hint">
+                Monto positivo mayor o igual a $1.
+              </p>
+              <input
+                id="wallet-monto"
+                type="number"
+                inputmode="decimal"
+                min="1"
+                step="0.01"
+                class="form-input"
+                formControlName="monto"
+                [class.user-invalid-fallback]="isInvalid(walletForm.controls.monto, walletSubmitted())"
+                [attr.aria-invalid]="isInvalid(walletForm.controls.monto, walletSubmitted()) ? 'true' : null"
+                [attr.aria-describedby]="isInvalid(walletForm.controls.monto, walletSubmitted()) ? 'wallet-monto-hint wallet-monto-err' : 'wallet-monto-hint'"
+                required
+              />
+              @if (isInvalid(walletForm.controls.monto, walletSubmitted())) {
+                <p id="wallet-monto-err" class="field-error" role="alert">
+                  <span role="img" aria-label="Error">⚠</span>
+                  <span>El monto debe ser un número positivo mayor o igual a 1.</span>
+                </p>
+              }
+            </div>
+
+            <div class="field">
+              <label for="wallet-detalle" class="field-label">Concepto / Detalle</label>
+              <p id="wallet-detalle-hint" class="field-hint">
+                Descripción visible en el historial financiero (máx. 120 caracteres).
+              </p>
+              <input
+                id="wallet-detalle"
+                type="text"
+                maxlength="120"
+                class="form-input"
+                formControlName="detalle"
+                placeholder="Ej. Bono por combate o reparación"
+                aria-describedby="wallet-detalle-hint"
+              />
+            </div>
+
+            <button type="submit" class="btn btn-primary" [disabled]="isMutating()">
+              {{ isMutating() ? 'Procesando…' : 'Aplicar Movimiento' }}
+            </button>
+          </form>
+        </section>
+
+        <section class="wallet-table-card" aria-labelledby="historial-financiero-heading">
+          <div class="sub-heading-row">
+            <h3 id="historial-financiero-heading" class="sub-heading">HISTORIAL DE MOVIMIENTOS</h3>
+            <span class="sub-hint">Haz clic en cualquier columna para ordenar</span>
+          </div>
+
+          <app-historial-financiero-table
+            [movimientos]="jugador()?.historial_financiero ?? []"
+            headingId="historial-financiero-heading"
+          />
+        </section>
+      </div>
+    </section>
+  </div>
+
+  <!-- ======================================================================
+       TAB PANEL 3: INTEGRACIÓN CON EQUIPO (Tienda, Chatarrería, Arena)
+       ====================================================================== -->
+  <div
+    role="tabpanel"
+    aria-labelledby="tab-integracion"
+    [hidden]="activeWorkspaceTab() !== 'integracion'"
+  >
+    <div class="integration-grid">
+      <section class="panel" aria-labelledby="integracion-urls-heading">
+        <header class="panel-header">
+          <div>
+            <p class="panel-eyebrow">CONEXIÓN DE FRONTENDS Y ENDPOINTS</p>
+            <h2 id="integracion-urls-heading" class="panel-title">URLs de los Módulos del Equipo</h2>
+          </div>
+          <a class="btn btn-sm btn-primary" [href]="swaggerDocsUrl()" target="_blank" rel="noopener">
+            Abrir Swagger (10 APIs) ↗
+          </a>
+        </header>
+
+        <p class="dialog-intro">
+          Cuando tus compañeros levanten sus módulos (en otro puerto o IP de tu red local), actualiza aquí sus direcciones y todos los accesos del Garaje propagarán <code>?jugador_id={{ activeJugadorId() }}</code> automáticamente.
+        </p>
+
+        <form
+          id="integration-form"
+          class="form-grid"
+          [formGroup]="integrationForm"
+          (ngSubmit)="saveIntegrationUrls()"
+          novalidate
+        >
+          <div class="field">
+            <label for="url-tienda" class="field-label">Módulo 1 — Tienda Oficial (Yisheng)</label>
+            <p id="url-tienda-hint" class="field-hint">URL del frontend de Tienda Oficial (ej. http://localhost:4201).</p>
+            <input
+              id="url-tienda"
+              type="url"
+              class="form-input"
+              formControlName="tiendaWeb"
+              [class.user-invalid-fallback]="isInvalid(integrationForm.controls.tiendaWeb, integrationSubmitted())"
+              [attr.aria-invalid]="isInvalid(integrationForm.controls.tiendaWeb, integrationSubmitted()) ? 'true' : null"
+              aria-describedby="url-tienda-hint"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <label for="url-chatarreria" class="field-label">Módulo 2 — La Chatarrería</label>
+            <p id="url-chatarreria-hint" class="field-hint">URL del frontend de Chatarrería (ej. http://localhost:4202).</p>
+            <input
+              id="url-chatarreria"
+              type="url"
+              class="form-input"
+              formControlName="chatarreriaWeb"
+              [class.user-invalid-fallback]="isInvalid(integrationForm.controls.chatarreriaWeb, integrationSubmitted())"
+              [attr.aria-invalid]="isInvalid(integrationForm.controls.chatarreriaWeb, integrationSubmitted()) ? 'true' : null"
+              aria-describedby="url-chatarreria-hint"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <label for="url-arena" class="field-label">Módulo 4 — Arena de Combate (Italo Visconti)</label>
+            <p id="url-arena-hint" class="field-hint">URL del frontend de Arena Virtual (ej. http://localhost:4204).</p>
+            <input
+              id="url-arena"
+              type="url"
+              class="form-input"
+              formControlName="arenaWeb"
+              [class.user-invalid-fallback]="isInvalid(integrationForm.controls.arenaWeb, integrationSubmitted())"
+              [attr.aria-invalid]="isInvalid(integrationForm.controls.arenaWeb, integrationSubmitted()) ? 'true' : null"
+              aria-describedby="url-arena-hint"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <label for="url-garaje-api" class="field-label">Base URL Pública de tu API Garaje (Módulo 3)</label>
+            <p id="url-garaje-api-hint" class="field-hint">Dirección que compartirás con tus compañeros para consumir tus 10 APIs.</p>
+            <input
+              id="url-garaje-api"
+              type="url"
+              class="form-input"
+              formControlName="garajeApi"
+              [class.user-invalid-fallback]="isInvalid(integrationForm.controls.garajeApi, integrationSubmitted())"
+              [attr.aria-invalid]="isInvalid(integrationForm.controls.garajeApi, integrationSubmitted()) ? 'true' : null"
+              aria-describedby="url-garaje-api-hint"
+              required
+            />
+          </div>
+
+          <div class="robot-actions-bar">
+            <button type="submit" class="btn btn-primary">Guardar URLs</button>
+            <button type="button" class="btn btn-ghost" (click)="resetIntegrationUrls()">Restablecer</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel" aria-labelledby="endpoints-expuestos-heading">
+        <header class="panel-header">
+          <div>
+            <p class="panel-eyebrow">CONTRATO REST PARA COMPAÑEROS</p>
+            <h2 id="endpoints-expuestos-heading" class="panel-title">Endpoints Clave que Consume el Equipo</h2>
+          </div>
+          <span class="badge badge-emerald">CORS Habilitado</span>
+        </header>
+
+        <ul class="contract-list">
+          <li class="contract-item">
+            <div>
+              <span class="badge badge-cyan">Módulo 1 · Tienda</span>
+              <span class="badge badge-crimson">Módulo 2 · Chatarrería</span>
+              <p class="contract-endpoint"><code>POST /api/v1/jugadores/:id/comprar-item</code></p>
+              <p class="contract-desc">Valida saldo, descuenta fondos e inyecta la pieza adquirida en el inventario.</p>
+            </div>
+            <button type="button" class="btn btn-sm btn-ghost" (click)="copyEndpoint('/api/v1/jugadores/' + activeJugadorId() + '/comprar-item')">
+              Copiar
+            </button>
+          </li>
+
+          <li class="contract-item">
+            <div>
+              <span class="badge badge-sky">Módulo 4 · Arena</span>
+              <span class="badge badge-crimson">Módulo 2 · Chatarrería</span>
+              <p class="contract-endpoint"><code>PUT /api/v1/jugadores/:id/saldo</code></p>
+              <p class="contract-desc">Inyecta premios (<code>+$300</code> / <code>+$100</code>) o cobra tarifas de reparación.</p>
+            </div>
+            <button type="button" class="btn btn-sm btn-ghost" (click)="copyEndpoint('/api/v1/jugadores/' + activeJugadorId() + '/saldo')">
+              Copiar
+            </button>
+          </li>
+
+          <li class="contract-item">
+            <div>
+              <span class="badge badge-sky">Módulo 4 · Arena</span>
+              <p class="contract-endpoint"><code>POST /api/v1/jugadores/:id/embargo-piezas</code></p>
+              <p class="contract-desc">Webhook automático cuando un robot o pieza cae debajo de 25% HP.</p>
+            </div>
+            <button type="button" class="btn btn-sm btn-ghost" (click)="copyEndpoint('/api/v1/jugadores/' + activeJugadorId() + '/embargo-piezas')">
+              Copiar
+            </button>
+          </li>
+
+          <li class="contract-item">
+            <div>
+              <span class="badge badge-sky">Módulo 4 · Arena</span>
+              <p class="contract-endpoint"><code>GET /api/v1/jugadores/:id/garaje</code></p>
+              <p class="contract-desc">Devuelve los robots activos y sus estadísticas totales para alinear en duelo.</p>
+            </div>
+            <button type="button" class="btn btn-sm btn-ghost" (click)="copyEndpoint('/api/v1/jugadores/' + activeJugadorId() + '/garaje')">
+              Copiar
+            </button>
+          </li>
+        </ul>
+
+        <div class="robot-actions-bar">
+          <button type="button" class="btn btn-emerald" (click)="openCompraHubDialog()">
+            Probar Compra Externa
+          </button>
+          <button type="button" class="btn btn-warning" [disabled]="!activeRobot()" (click)="openEmbargoDialog()">
+            Probar Webhook Embargo
+          </button>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<!-- ========================================================================
+     POSITION-AWARE POPOVER TOOLTIPS (Modern Web Guidance)
+     ======================================================================== -->
+<div id="tip-chasis-nudo" class="info-tooltip" popover="auto" role="tooltip">
+  <div class="info-tooltip-card">
+    <strong>Atributos Nativos del Chasis Nudo</strong>
+    <p>Todo robot sin armas ni escudos conserva fuerza base (20–30 pts) y defensa base (15–25 pts), permitiéndole competir y cobrar el premio por participación (+$100).</p>
+  </div>
+</div>
+
+<div id="tip-embargo" class="info-tooltip" popover="auto" role="tooltip">
+  <div class="info-tooltip-card">
+    <strong>Regla de Embargo (&lt;25% HP)</strong>
+    <p>Si un robot o pieza termina un asalto con menos de 25% de vida, la Arena dispara <code>POST /embargo-piezas</code> para retirarlo del Garaje y enviarlo a La Chatarrería.</p>
+  </div>
+</div>
+
+<div id="tip-reembolso" class="info-tooltip" popover="auto" role="tooltip">
+  <div class="info-tooltip-card">
+    <strong>Descarte Voluntario (40%)</strong>
+    <p>Al descartar un robot recuperas todas sus piezas equipadas en tu inventario y recibes el 40% de su valoración original en tu billetera.</p>
+  </div>
+</div>
+
+<!-- ========================================================================
+     NATIVE <dialog> 1: Registrar Nuevo Piloto (POST /api/v1/jugadores/registro)
+     ======================================================================== -->
+<dialog
+  #nuevoPilotoDialog
+  aria-labelledby="dlg-piloto-title"
+  [attr.closedby]="'any'"
+  (pointerdown)="onDialogPointerDown($event, nuevoPilotoDialog)"
+  (pointerup)="onDialogPointerUp($event, nuevoPilotoDialog)"
+  (close)="onDialogClosed(nuevoPilotoDialog)"
+>
+  <header class="dialog-header">
+    <h1 id="dlg-piloto-title" class="dialog-title">Registrar Nuevo Piloto</h1>
+    <button
+      type="button"
+      class="btn btn-sm btn-ghost"
+      aria-label="Cerrar diálogo de nuevo piloto"
+      (click)="closeDialog(nuevoPilotoDialog)"
+    >
+      ✕
+    </button>
+  </header>
+
+  <div class="dialog-body">
+    <p class="dialog-intro">
+      Cada piloto registrado recibe un bono inicial de <strong>$1,000</strong> y un <strong>Chasis Nudo de reserva</strong> en su inventario.
+    </p>
+
+    <form
+      id="nuevo-piloto-form"
+      class="form-grid"
+      [formGroup]="nuevoPilotoForm"
+      (ngSubmit)="submitNuevoPiloto()"
+      novalidate
+    >
+      <div class="field">
+        <label for="piloto-nombre" class="field-label">Nombre de usuario del piloto</label>
+        <p id="piloto-nombre-hint" class="field-hint">
+          Entre 2 y 40 caracteres (ej. MechaPilot, NovaCommander).
+        </p>
+        <input
+          id="piloto-nombre"
+          type="text"
+          class="form-input"
+          formControlName="nombre_usuario"
+          autocomplete="username"
+          minlength="2"
+          maxlength="40"
+          placeholder="Ej. MechaPilot"
+          autofocus
+          [class.user-invalid-fallback]="isInvalid(nuevoPilotoForm.controls.nombre_usuario, pilotFormSubmitted())"
+          [attr.aria-invalid]="isInvalid(nuevoPilotoForm.controls.nombre_usuario, pilotFormSubmitted()) ? 'true' : null"
+          [attr.aria-describedby]="isInvalid(nuevoPilotoForm.controls.nombre_usuario, pilotFormSubmitted()) ? 'piloto-nombre-hint piloto-nombre-err' : 'piloto-nombre-hint'"
+          required
+        />
+        @if (isInvalid(nuevoPilotoForm.controls.nombre_usuario, pilotFormSubmitted())) {
+          <p id="piloto-nombre-err" class="field-error" role="alert">
+            <span role="img" aria-label="Error">⚠</span>
+            <span>Ingresa un nombre de usuario válido (mínimo 2 caracteres).</span>
+          </p>
+        }
+      </div>
+
+      <div class="field">
+        <label for="piloto-avatar" class="field-label">URL de avatar (opcional)</label>
+        <p id="piloto-avatar-hint" class="field-hint">
+          Si lo dejas vacío, se generará automáticamente un avatar robótico único.
+        </p>
+        <input
+          id="piloto-avatar"
+          type="url"
+          class="form-input"
+          formControlName="avatar_url"
+          placeholder="https://api.dicebear.com/7.x/bottts/svg?seed=MechaPilot"
+          aria-describedby="piloto-avatar-hint"
+        />
+      </div>
+    </form>
+  </div>
+
+  <footer class="dialog-footer">
+    <button type="button" class="btn btn-ghost" (click)="closeDialog(nuevoPilotoDialog)">
+      Cancelar
+    </button>
+    <button
+      type="submit"
+      form="nuevo-piloto-form"
+      class="btn btn-primary"
+      [disabled]="isMutating()"
+    >
+      {{ isMutating() ? 'Registrando…' : 'Crear Piloto' }}
+    </button>
+  </footer>
+</dialog>
+
+<!-- ========================================================================
+     NATIVE <dialog> 2: Nuevo Prototipo de Robot (POST /api/v1/jugadores/:id/robots)
+     ======================================================================== -->
+<dialog
+  #nuevoRobotDialog
+  aria-labelledby="dlg-robot-title"
+  [attr.closedby]="'any'"
+  (pointerdown)="onDialogPointerDown($event, nuevoRobotDialog)"
+  (pointerup)="onDialogPointerUp($event, nuevoRobotDialog)"
+  (close)="onDialogClosed(nuevoRobotDialog)"
+>
+  <header class="dialog-header">
+    <h1 id="dlg-robot-title" class="dialog-title">Ensamblar Nuevo Prototipo</h1>
+    <button
+      type="button"
+      class="btn btn-sm btn-ghost"
+      aria-label="Cerrar diálogo de nuevo prototipo"
+      (click)="closeDialog(nuevoRobotDialog)"
+    >
+      ✕
+    </button>
+  </header>
+
+  <div class="dialog-body">
+    <div class="preset-cards" role="group" aria-label="Plantillas de tipo de chasis">
+      @for (preset of chasisPresets; track preset.tipo) {
+        <button
+          type="button"
+          class="preset-chassis-btn"
+          [class.preset-chassis-active]="nuevoRobotForm.controls.tipo_chasis.value === preset.tipo"
+          [attr.aria-pressed]="nuevoRobotForm.controls.tipo_chasis.value === preset.tipo"
+          (click)="selectChasisPreset(preset)"
+        >
+          <strong>{{ preset.tipo }}</strong>
+          <span>ATK {{ preset.fuerza_base }} · DEF {{ preset.defensa_base }} · {{ formatCurrency(preset.precio_original) }}</span>
+        </button>
+      }
+    </div>
+
+    <form
+      id="nuevo-robot-form"
+      class="form-grid"
+      [formGroup]="nuevoRobotForm"
+      (ngSubmit)="submitNuevoRobot()"
+      novalidate
+    >
+      <div class="field">
+        <label for="robot-nombre" class="field-label">Nombre del prototipo</label>
+        <p id="robot-nombre-hint" class="field-hint">
+          Identificador de combate en el garaje y la arena (2 a 40 caracteres).
+        </p>
+        <input
+          id="robot-nombre"
+          type="text"
+          class="form-input"
+          formControlName="nombre_robot"
+          minlength="2"
+          maxlength="40"
+          placeholder="Ej. TITAN-MK2"
+          autofocus
+          [class.user-invalid-fallback]="isInvalid(nuevoRobotForm.controls.nombre_robot, robotFormSubmitted())"
+          [attr.aria-invalid]="isInvalid(nuevoRobotForm.controls.nombre_robot, robotFormSubmitted()) ? 'true' : null"
+          [attr.aria-describedby]="isInvalid(nuevoRobotForm.controls.nombre_robot, robotFormSubmitted()) ? 'robot-nombre-hint robot-nombre-err' : 'robot-nombre-hint'"
+          required
+        />
+        @if (isInvalid(nuevoRobotForm.controls.nombre_robot, robotFormSubmitted())) {
+          <p id="robot-nombre-err" class="field-error" role="alert">
+            <span role="img" aria-label="Error">⚠</span>
+            <span>El nombre del robot es obligatorio (mínimo 2 caracteres).</span>
+          </p>
+        }
+      </div>
+
+      <div class="field">
+        <label for="robot-chasis" class="field-label">Tipo de chasis</label>
+        <p id="robot-chasis-hint" class="field-hint">
+          Define la geometría 2D/3D y el rango de atributos base (NUDO normaliza F: 20–30 y D: 15–25).
+        </p>
+        <select
+          id="robot-chasis"
+          class="form-select"
+          formControlName="tipo_chasis"
+          aria-describedby="robot-chasis-hint"
+        >
+          <option value="NUDO">NUDO — Estándar equilibrado</option>
+          <option value="PESADO">PESADO — Blindaje reforzado</option>
+          <option value="ÁGIL">ÁGIL — Interceptor ligero</option>
+        </select>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="robot-fuerza" class="field-label">Fuerza base</label>
+          <p id="robot-fuerza-hint" class="field-hint">
+            {{ nuevoRobotForm.controls.tipo_chasis.value === 'NUDO' ? 'Rango NUDO: 20 a 30.' : 'Valor positivo (1–500).' }}
+          </p>
+          <input
+            id="robot-fuerza"
+            type="number"
+            inputmode="numeric"
+            min="1"
+            max="500"
+            class="form-input"
+            formControlName="fuerza_base"
+            [class.user-invalid-fallback]="isInvalid(nuevoRobotForm.controls.fuerza_base, robotFormSubmitted())"
+            [attr.aria-invalid]="isInvalid(nuevoRobotForm.controls.fuerza_base, robotFormSubmitted()) ? 'true' : null"
+            [attr.aria-describedby]="isInvalid(nuevoRobotForm.controls.fuerza_base, robotFormSubmitted()) ? 'robot-fuerza-hint robot-fuerza-err' : 'robot-fuerza-hint'"
+            required
+          />
+          @if (isInvalid(nuevoRobotForm.controls.fuerza_base, robotFormSubmitted())) {
+            <p id="robot-fuerza-err" class="field-error" role="alert">
+              <span role="img" aria-label="Error">⚠</span>
+              <span>Ingresa una fuerza base válida.</span>
+            </p>
+          }
+        </div>
+
+        <div class="field">
+          <label for="robot-defensa" class="field-label">Defensa base</label>
+          <p id="robot-defensa-hint" class="field-hint">
+            {{ nuevoRobotForm.controls.tipo_chasis.value === 'NUDO' ? 'Rango NUDO: 15 a 25.' : 'Valor positivo (1–500).' }}
+          </p>
+          <input
+            id="robot-defensa"
+            type="number"
+            inputmode="numeric"
+            min="1"
+            max="500"
+            class="form-input"
+            formControlName="defensa_base"
+            [class.user-invalid-fallback]="isInvalid(nuevoRobotForm.controls.defensa_base, robotFormSubmitted())"
+            [attr.aria-invalid]="isInvalid(nuevoRobotForm.controls.defensa_base, robotFormSubmitted()) ? 'true' : null"
+            [attr.aria-describedby]="isInvalid(nuevoRobotForm.controls.defensa_base, robotFormSubmitted()) ? 'robot-defensa-hint robot-defensa-err' : 'robot-defensa-hint'"
+            required
+          />
+          @if (isInvalid(nuevoRobotForm.controls.defensa_base, robotFormSubmitted())) {
+            <p id="robot-defensa-err" class="field-error" role="alert">
+              <span role="img" aria-label="Error">⚠</span>
+              <span>Ingresa una defensa base válida.</span>
+            </p>
+          }
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="robot-precio" class="field-label">Valoración original del chasis (USD)</label>
+        <p id="robot-precio-hint" class="field-hint">
+          Base de cálculo para el reembolso del 40% al descartar el robot.
+        </p>
+        <input
+          id="robot-precio"
+          type="number"
+          inputmode="decimal"
+          min="0"
+          step="10"
+          class="form-input"
+          formControlName="precio_original"
+          [class.user-invalid-fallback]="isInvalid(nuevoRobotForm.controls.precio_original, robotFormSubmitted())"
+          [attr.aria-invalid]="isInvalid(nuevoRobotForm.controls.precio_original, robotFormSubmitted()) ? 'true' : null"
+          [attr.aria-describedby]="isInvalid(nuevoRobotForm.controls.precio_original, robotFormSubmitted()) ? 'robot-precio-hint robot-precio-err' : 'robot-precio-hint'"
+          required
+        />
+        @if (isInvalid(nuevoRobotForm.controls.precio_original, robotFormSubmitted())) {
+          <p id="robot-precio-err" class="field-error" role="alert">
+            <span role="img" aria-label="Error">⚠</span>
+            <span>Ingresa una valoración mayor o igual a 0.</span>
+          </p>
+        }
+      </div>
+    </form>
+  </div>
+
+  <footer class="dialog-footer">
+    <button type="button" class="btn btn-ghost" (click)="closeDialog(nuevoRobotDialog)">
+      Cancelar
+    </button>
+    <button
+      type="submit"
+      form="nuevo-robot-form"
+      class="btn btn-primary"
+      [disabled]="isMutating()"
+    >
+      {{ isMutating() ? 'Ensamblando…' : 'Crear Prototipo' }}
+    </button>
+  </footer>
+</dialog>
+
+<!-- ========================================================================
+     NATIVE <dialog> 3: Descartar / Vender Robot (DESTRUCTIVE — autofocus Cancelar)
+     ======================================================================== -->
+<dialog
+  #descartarRobotDialog
+  class="dialog-danger"
+  aria-labelledby="dlg-descartar-title"
+  aria-describedby="dlg-descartar-desc"
+  [attr.closedby]="'any'"
+  (pointerdown)="onDialogPointerDown($event, descartarRobotDialog)"
+  (pointerup)="onDialogPointerUp($event, descartarRobotDialog)"
+  (close)="onDialogClosed(descartarRobotDialog)"
+>
+  <header class="dialog-header">
+    <h1 id="dlg-descartar-title" class="dialog-title">Confirmar Descarte de Robot</h1>
+    <button
+      type="button"
+      class="btn btn-sm btn-ghost"
+      aria-label="Cerrar confirmación de descarte"
+      (click)="closeDialog(descartarRobotDialog)"
+    >
+      ✕
+    </button>
+  </header>
+
+  <div class="dialog-body">
+    @if (activeRobot(); as robot) {
+      <p id="dlg-descartar-desc" class="dialog-intro">
+        Estás por descartar definitivamente a <strong>{{ robot.nombre_robot }}</strong> ({{ robot.tipo_chasis }}).
+      </p>
+      <ul class="impact-list">
+        <li>El robot pasará a estado <strong>DESCARTADO</strong> y saldrá del garaje activo.</li>
+        <li>Sus <strong>{{ robot.piezas_equipadas.length }}</strong> piezas equipadas regresarán automáticamente a tu inventario de repuestos.</li>
+        <li>Recibirás un reembolso del 40%: <strong>{{ formatCurrency(activeRobotRefundEstimate()) }}</strong> acreditados a tu billetera.</li>
+      </ul>
+    }
+  </div>
+
+  <footer class="dialog-footer">
+    <button
+      #descartarCancelBtn
+      type="button"
+      class="btn btn-primary"
+      autofocus
+      (click)="closeDialog(descartarRobotDialog)"
+    >
+      Cancelar
+    </button>
+    <button
+      type="button"
+      class="btn btn-danger"
+      [disabled]="isMutating()"
+      (click)="confirmDescartarRobot()"
+    >
+      {{ isMutating() ? 'Descartando…' : 'Confirmar Descarte' }}
+    </button>
+  </footer>
+</dialog>
+
+<!-- ========================================================================
+     NATIVE <dialog> 4: Simular Embargo <25% (POST /api/v1/jugadores/:id/embargo-piezas)
+     ======================================================================== -->
+<dialog
+  #embargoDialog
+  class="dialog-danger"
+  aria-labelledby="dlg-embargo-title"
+  aria-describedby="dlg-embargo-desc"
+  [attr.closedby]="'any'"
+  (pointerdown)="onDialogPointerDown($event, embargoDialog)"
+  (pointerup)="onDialogPointerUp($event, embargoDialog)"
+  (close)="onDialogClosed(embargoDialog)"
+>
+  <header class="dialog-header">
+    <h1 id="dlg-embargo-title" class="dialog-title">Simular Webhook de Embargo (&lt;25% HP)</h1>
+    <button
+      type="button"
+      class="btn btn-sm btn-ghost"
+      aria-label="Cerrar simulador de embargo"
+      (click)="closeDialog(embargoDialog)"
+    >
+      ✕
+    </button>
+  </header>
+
+  <div class="dialog-body">
+    @if (activeRobot(); as robot) {
+      <p id="dlg-embargo-desc" class="dialog-intro">
+        Simula la notificación que enviará el Módulo 4 (Arena) cuando <strong>{{ robot.nombre_robot }}</strong> o sus piezas sufran daño crítico menor al 25% HP.
+      </p>
+
+      <fieldset class="embargo-fieldset">
+        <legend class="field-label">Alcance del embargo</legend>
+        <div class="radio-stack">
+          <label class="choice-row">
+            <input
+              type="radio"
+              name="tipo_embargo"
+              value="ROBOT"
+              [checked]="selectedEmbargoType() === 'ROBOT'"
+              (change)="onEmbargoTypeChange('ROBOT')"
+            />
+            <span><strong>ROBOT completo</strong> — Marca el robot como EMBARGADO y lo retira del garaje.</span>
+          </label>
+          <label class="choice-row">
+            <input
+              type="radio"
+              name="tipo_embargo"
+              value="PIEZA"
+              [checked]="selectedEmbargoType() === 'PIEZA'"
+              [disabled]="robot.piezas_equipadas.length === 0"
+              (change)="onEmbargoTypeChange('PIEZA')"
+            />
+            <span><strong>Solo PIEZAS dañadas</strong> — Remueve las piezas marcadas y recalcula atributos.</span>
+          </label>
+          <label class="choice-row">
+            <input
+              type="radio"
+              name="tipo_embargo"
+              value="AMBOS"
+              [checked]="selectedEmbargoType() === 'AMBOS'"
+              (change)="onEmbargoTypeChange('AMBOS')"
+            />
+            <span><strong>AMBOS</strong> — Embarga el robot y confisca las piezas seleccionadas.</span>
+          </label>
+        </div>
+      </fieldset>
+
+      @if (selectedEmbargoType() !== 'ROBOT' && robot.piezas_equipadas.length > 0) {
+        <fieldset class="embargo-fieldset">
+          <legend class="field-label">Piezas afectadas a confiscar</legend>
+          <div class="radio-stack">
+            @for (pieza of robot.piezas_equipadas; track pieza.item_id) {
+              <label class="choice-row">
+                <input
+                  type="checkbox"
+                  [checked]="selectedEmbargoPartIds().includes(pieza.item_id)"
+                  (change)="toggleEmbargoPart(pieza.item_id)"
+                />
+                <span>{{ pieza.nombre }} (HP {{ pieza.hp_actual }}% · ATK +{{ pieza.fuerza }} / DEF +{{ pieza.defensa }})</span>
+              </label>
+            }
+          </div>
+        </fieldset>
+      }
+    }
+  </div>
+
+  <footer class="dialog-footer">
+    <button
+      #embargoCancelBtn
+      type="button"
+      class="btn btn-primary"
+      autofocus
+      (click)="closeDialog(embargoDialog)"
+    >
+      Cancelar
+    </button>
+    <button
+      type="button"
+      class="btn btn-danger"
+      [disabled]="isMutating() || (selectedEmbargoType() === 'PIEZA' && selectedEmbargoPartIds().length === 0)"
+      (click)="confirmSimularEmbargo()"
+    >
+      {{ isMutating() ? 'Ejecutando…' : 'Ejecutar Embargo' }}
+    </button>
+  </footer>
+</dialog>
+
+<!-- ========================================================================
+     NATIVE <dialog> 5: Compra Directa Hub (POST /api/v1/jugadores/:id/comprar-item)
+     ======================================================================== -->
+<dialog
+  #compraHubDialog
+  aria-labelledby="dlg-compra-title"
+  [attr.closedby]="'any'"
+  (pointerdown)="onDialogPointerDown($event, compraHubDialog)"
+  (pointerup)="onDialogPointerUp($event, compraHubDialog)"
+  (close)="onDialogClosed(compraHubDialog)"
+>
+  <header class="dialog-header">
+    <h1 id="dlg-compra-title" class="dialog-title">Hub de Compra Directa de Repuestos</h1>
+    <button
+      type="button"
+      class="btn btn-sm btn-ghost"
+      aria-label="Cerrar hub de compra directa"
+      (click)="closeDialog(compraHubDialog)"
+    >
+      ✕
+    </button>
+  </header>
+
+  <div class="dialog-body">
+    <p class="dialog-intro">
+      Prueba el endpoint de compra inter-módulo (<code>/comprar-item</code>) que invocarán Tienda Oficial y La Chatarrería para descontar saldo e inyectar piezas.
+    </p>
+
+    <div class="preset-row" role="group" aria-label="Plantillas de compra rápida">
+      @for (preset of quickPurchasePresets; track preset.id) {
+        <button
+          type="button"
+          class="btn btn-sm btn-ghost"
+          (click)="applyPurchasePreset(preset)"
+        >
+          {{ preset.label }}
+        </button>
+      }
+    </div>
+
+    <form
+      id="compra-hub-form"
+      class="form-grid"
+      [formGroup]="compraHubForm"
+      (ngSubmit)="submitCompraHub()"
+      novalidate
+    >
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="compra-origen" class="field-label">Origen</label>
+          <p id="compra-origen-hint" class="field-hint">Módulo proveedor del repuesto.</p>
+          <select
+            id="compra-origen"
+            class="form-select"
+            formControlName="origen"
+            aria-describedby="compra-origen-hint"
+          >
+            <option value="TIENDA">TIENDA (Oficial)</option>
+            <option value="CHATARRERIA">CHATARRERIA (Usado)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="compra-tipo" class="field-label">Categoría</label>
+          <p id="compra-tipo-hint" class="field-hint">Define el slot de equipamiento.</p>
+          <select
+            id="compra-tipo"
+            class="form-select"
+            formControlName="tipo"
+            aria-describedby="compra-tipo-hint"
+          >
+            <option value="ARMA">ARMA</option>
+            <option value="ESCUDO">ESCUDO</option>
+            <option value="CHASIS">CHASIS</option>
+            <option value="MOTOR">MOTOR</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="compra-nombre" class="field-label">Nombre de la pieza</label>
+        <p id="compra-nombre-hint" class="field-hint">Nombre visible en el inventario y slots del robot.</p>
+        <input
+          id="compra-nombre"
+          type="text"
+          class="form-input"
+          formControlName="nombre"
+          [class.user-invalid-fallback]="isInvalid(compraHubForm.controls.nombre, purchaseFormSubmitted())"
+          [attr.aria-invalid]="isInvalid(compraHubForm.controls.nombre, purchaseFormSubmitted()) ? 'true' : null"
+          [attr.aria-describedby]="isInvalid(compraHubForm.controls.nombre, purchaseFormSubmitted()) ? 'compra-nombre-hint compra-nombre-err' : 'compra-nombre-hint'"
+          required
+        />
+        @if (isInvalid(compraHubForm.controls.nombre, purchaseFormSubmitted())) {
+          <p id="compra-nombre-err" class="field-error" role="alert">
+            <span role="img" aria-label="Error">⚠</span>
+            <span>El nombre de la pieza es obligatorio.</span>
+          </p>
+        }
+      </div>
+
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="compra-monto" class="field-label">Costo (USD)</label>
+          <p id="compra-monto-hint" class="field-hint">Saldo actual: {{ formatCurrency(jugador()?.saldo ?? 0) }}.</p>
+          <input
+            id="compra-monto"
+            type="number"
+            inputmode="decimal"
+            min="0"
+            class="form-input"
+            formControlName="monto"
+            [class.user-invalid-fallback]="isInvalid(compraHubForm.controls.monto, purchaseFormSubmitted())"
+            [attr.aria-invalid]="isInvalid(compraHubForm.controls.monto, purchaseFormSubmitted()) ? 'true' : null"
+            [attr.aria-describedby]="isInvalid(compraHubForm.controls.monto, purchaseFormSubmitted()) ? 'compra-monto-hint compra-monto-err' : 'compra-monto-hint'"
+            required
+          />
+          @if (isInvalid(compraHubForm.controls.monto, purchaseFormSubmitted())) {
+            <p id="compra-monto-err" class="field-error" role="alert">
+              <span role="img" aria-label="Error">⚠</span>
+              <span>El costo debe ser mayor o igual a 0.</span>
+            </p>
+          }
+        </div>
+
+        <div class="field">
+          <label for="compra-hp" class="field-label">HP inicial (%)</label>
+          <p id="compra-hp-hint" class="field-hint">1 a 100% (&lt;25% activa alerta visual).</p>
+          <input
+            id="compra-hp"
+            type="number"
+            inputmode="numeric"
+            min="1"
+            max="100"
+            class="form-input"
+            formControlName="hp_actual"
+            [class.user-invalid-fallback]="isInvalid(compraHubForm.controls.hp_actual, purchaseFormSubmitted())"
+            [attr.aria-invalid]="isInvalid(compraHubForm.controls.hp_actual, purchaseFormSubmitted()) ? 'true' : null"
+            [attr.aria-describedby]="isInvalid(compraHubForm.controls.hp_actual, purchaseFormSubmitted()) ? 'compra-hp-hint compra-hp-err' : 'compra-hp-hint'"
+            required
+          />
+          @if (isInvalid(compraHubForm.controls.hp_actual, purchaseFormSubmitted())) {
+            <p id="compra-hp-err" class="field-error" role="alert">
+              <span role="img" aria-label="Error">⚠</span>
+              <span>Ingresa un porcentaje entre 1 y 100.</span>
+            </p>
+          }
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="compra-fuerza" class="field-label">Bono de Fuerza</label>
+          <p id="compra-fuerza-hint" class="field-hint">Atributo de ataque sumado al equipar.</p>
+          <input
+            id="compra-fuerza"
+            type="number"
+            inputmode="numeric"
+            min="0"
+            class="form-input"
+            formControlName="fuerza"
+            aria-describedby="compra-fuerza-hint"
+            required
+          />
+        </div>
+
+        <div class="field">
+          <label for="compra-defensa" class="field-label">Bono de Defensa</label>
+          <p id="compra-defensa-hint" class="field-hint">Atributo defensivo sumado al equipar.</p>
+          <input
+            id="compra-defensa"
+            type="number"
+            inputmode="numeric"
+            min="0"
+            class="form-input"
+            formControlName="defensa"
+            aria-describedby="compra-defensa-hint"
+            required
+          />
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <footer class="dialog-footer">
+    <button type="button" class="btn btn-ghost" (click)="closeDialog(compraHubDialog)">
+      Cancelar
+    </button>
+    <button
+      type="submit"
+      form="compra-hub-form"
+      class="btn btn-emerald"
+      [disabled]="isMutating()"
+    >
+      {{ isMutating() ? 'Comprando…' : 'Confirmar Compra' }}
+    </button>
+  </footer>
+</dialog>
+
+<!-- ========================================================================
+     NOTIFICATIONS REGION (popover="manual" + Polite ARIA Live Announcer)
+     ======================================================================== -->
+<div role="region" aria-label="Notificaciones" class="toast-region">
+  <div
+    #toastPopover
+    class="toast-popover"
+    [attr.popover]="'manual'"
+    [attr.data-kind]="toast()?.kind ?? 'info'"
+    [class.toast-fallback-open]="toastFallbackOpen()"
+  >
+    <p class="toast-text">{{ toast()?.message }}</p>
+    <button
+      type="button"
+      class="btn btn-sm btn-ghost"
+      (click)="dismissToast()"
+    >
+      Cerrar
+    </button>
+  </div>
+</div>
+
+<div class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
+  {{ liveAnnouncement() }}
+</div>

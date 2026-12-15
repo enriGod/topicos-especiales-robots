@@ -1,52 +1,65 @@
-# Sistema Distribuido de Batallas de Robots Virtuales en Línea
+# Módulo 3: Garaje, Jugador y Finanzas — Luis Fuentes
 
-Arquitectura de microservicios compuesta por **4 módulos autónomos** con **Node.js (Express + Mongoose)**, **4 frontends Angular 19**, **4 bases de datos MongoDB independientes** y **40 APIs REST** (exactamente 10 por módulo), completamente orquestada con **Docker Compose**.
+Microservicio autónomo correspondiente al **Módulo 3** del *Sistema Distribuido de Batallas de Robots Virtuales en Línea*, desarrollado con **Node.js (Express + Mongoose)**, **Angular 19**, **MongoDB (`jugadores_garaje_db`)** y **Docker Compose**, diseñado para integrarse de forma transparente con los módulos desarrollados por el resto del equipo:
 
-## Mapa de Módulos y Puertos
+- **Módulo 1 — Tienda Oficial** (Yisheng)
+- **Módulo 2 — La Chatarrería** (Integrante 2)
+- **Módulo 4 — Arena de Combate** (Italo Visconti)
 
-| Módulo | Responsable | Base de Datos | Backend API | Swagger OpenAPI | Frontend Angular |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **1. Tienda Oficial** | Yisheng | `tienda_db` (`localhost:27018`) | `http://localhost:3001` | `http://localhost:3001/api-docs` | `http://localhost:4201` |
-| **2. La Chatarrería** | Integrante 2 | `chatarreria_db` (`localhost:27019`) | `http://localhost:3002` | `http://localhost:3002/api-docs` | `http://localhost:4202` |
-| **3. Garaje y Finanzas** | Luis Fuentes | `jugadores_garaje_db` (`localhost:27020`) | `http://localhost:3003` | `http://localhost:3003/api-docs` | `http://localhost:4203` |
-| **4. Arena de Combate** | Italo Visconti | `arena_combate_db` (`localhost:27021`) | `http://localhost:3004` | `http://localhost:3004/api-docs` | `http://localhost:4204` |
+## Puertos y Servicios
+
+| Servicio | Contenedor | Puerto | Descripción |
+| :--- | :--- | :--- | :--- |
+| **Frontend Angular 19** | `robots-garaje-web` | `http://localhost:4203` | Panel del Piloto, Billetera, Ensamblador 2D/3D e Integración |
+| **Backend Node.js (10 APIs)** | `robots-garaje-api` | `http://localhost:3003` | API REST + Swagger UI (`/api-docs`) + Health (`/health`) |
+| **Base de Datos MongoDB** | `robots-mongo-garaje` | `localhost:27020` | Base de datos independiente `jugadores_garaje_db` |
 
 ## Arranque Rápido con Docker
 
 ```bash
-docker compose up --build
+docker compose up --build -d
 ```
 
-Para detener y limpiar volúmenes:
+Luego abre:
+- **Interfaz del Garaje:** http://localhost:4203
+- **Documentación interactiva Swagger (10 APIs):** http://localhost:3003/api-docs
+- **Healthcheck:** http://localhost:3003/health
+
+Para detener los contenedores:
 
 ```bash
-docker compose down -v
+docker compose down
 ```
 
-Al iniciar, cada microservicio ejecuta su semilla idempotente (`SEED_ON_START=true`) con datos listos para probar los 4 portales inmediatamente (`PilotoAlpha` con `MEGABOT-9000` y `BotMaster` con `CHATARRA-01`).
+## Cómo Unirlo con los Módulos de tus Compañeros
 
-## Pruebas Automatizadas (Unitarias e Integración E2E)
+1. **Red Docker compartida:** este `docker-compose.yml` crea la red nombrada `robots-net`. Si tus compañeros conectan sus servicios (`tienda-api:3001`, `chatarreria-api:3002`, `arena-api:3004`) a `robots-net`, el proxy reverso y las llamadas HTTP inter-módulo funcionan automáticamente.
+2. **En máquinas distintas (LAN / URLs externas):**
+   - Copia `.env.example` a `.env` y define `TIENDA_SERVICE_URL`, `CHATARRERIA_SERVICE_URL` y `ARENA_SERVICE_URL`.
+   - En la interfaz web (`http://localhost:4203`), pulsa **Integración** en la cabecera para configurar en caliente las URLs de los frontends de Tienda, Chatarrería y Arena sin recompilar; los enlaces conservan automáticamente `?jugador_id=<id>`.
+3. **Contrato formal para el equipo:** consulta todos los endpoints, payloads, códigos HTTP y ejemplos `curl` en [docs/CONTRATO_API_MODULO_3.md](docs/CONTRATO_API_MODULO_3.md).
 
-Cada backend utiliza **Vitest + Supertest + mongodb-memory-server**, por lo que toda la suite se ejecuta sin necesidad de levantar MongoDB manualmente:
+## Las 10 APIs REST del Módulo 3
+
+| # | Método | Endpoint | Consumidor principal |
+| :-: | :--- | :--- | :--- |
+| 1 | `POST` | `/api/v1/jugadores/registro` | Frontend Garaje |
+| 2 | `GET` | `/api/v1/jugadores/:id` | Garaje, Tienda, Chatarrería, Arena |
+| 3 | `PUT` | `/api/v1/jugadores/:id/saldo` | Arena (`+$300` / `+$100`), Chatarrería (`REPARACION`), Garaje |
+| 4 | `GET` | `/api/v1/jugadores/:id/garaje` | Garaje, Arena (selección de alineación) |
+| 5 | `POST` | `/api/v1/jugadores/:id/robots` | Frontend Garaje |
+| 6 | `GET` | `/api/v1/jugadores/:id/robots/:r_id` | Garaje, Arena (estadísticas para RNG) |
+| 7 | `POST` | `/api/v1/jugadores/:id/robots/:r_id/equipar` | Frontend Garaje |
+| 8 | `DELETE` | `/api/v1/jugadores/:id/robots/:r_id` | Frontend Garaje |
+| 9 | `POST` | `/api/v1/jugadores/:id/embargo-piezas` | Arena (webhook automático por `HP < 25%`) |
+| 10 | `POST` | `/api/v1/jugadores/:id/comprar-item` | Tienda Oficial y La Chatarrería (hub de cobro e inventario) |
+
+## Pruebas Automatizadas y Compilación Local
 
 ```bash
-# Todas las pruebas unitarias y de APIs de los 4 módulos
-npm run test:unit
+# Pruebas unitarias, de las 10 APIs y de contratos de integración externa
+npm test
 
-# Prueba End-to-End inter-módulo (levanta los 4 microservicios reales y valida webhooks HTTP)
-npm run test:e2e
-
-# Compilación de producción de los 4 frontends Angular 19
-npm run build:frontends
+# Compilación de producción del frontend Angular 19
+npm run build:frontend
 ```
-
-## Patrón de Comunicación Inter-Módulo
-
-Se implementa el **Patrón 1 (HTTP Directo / Webhooks síncronos)** encapsulado detrás de clientes inyectables:
-- **Tienda / Chatarrería → Garaje:** `POST /api/v1/jugadores/:id/comprar-item` (con validación de saldo y rollback de stock en Tienda si falla el cobro).
-- **Arena → Garaje:** `PUT /api/v1/jugadores/:id/saldo` (`+$300` ganador, `+$100` participante) y `POST /api/v1/jugadores/:id/embargo-piezas` si un robot o pieza termina con `HP < 25%`.
-- **Arena → Chatarrería:** `POST /api/v1/chatarreria/recepcion-desecho`, aplicando automáticamente la fórmula de devaluación `PrecioBase × 50% × (HP_final / 100)`.
-
-## Contratos y Reglas de Negocio
-
-Consulta el detalle de IDs deterministas, endpoints y flujos en [docs/CONTRATOS_INTEGRACION.md](docs/CONTRATOS_INTEGRACION.md).
