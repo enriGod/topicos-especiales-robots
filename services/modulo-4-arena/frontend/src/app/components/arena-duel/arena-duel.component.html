@@ -1,0 +1,698 @@
+<section class="arena-live" aria-label="Arena de combate 1v1 en vivo">
+  <!-- Polite live region announcing the latest combat turn / webhook event -->
+  <div
+    class="visually-hidden"
+    role="status"
+    aria-live="polite"
+    aria-atomic="true"
+  >
+    {{ latestTurnAnnouncement() }}
+  </div>
+
+  <!-- Active Combat Selector Bar -->
+  <div class="combat-toolbar">
+    <div class="combat-selector-group">
+      <label class="form-label" for="combat-selector">Sala de Combate Activa</label>
+      <p id="combat-selector-hint" class="field-hint">
+        Selecciona un duelo en vivo, en espera de alineación o finalizado (<code class="mono">GET /combates/activos</code>).
+      </p>
+      <div class="combat-selector-row">
+        <select
+          id="combat-selector"
+          class="form-control combat-select"
+          [ngModel]="selectedCombateId()"
+          (ngModelChange)="seleccionarCombate($event)"
+          aria-describedby="combat-selector-hint"
+          [disabled]="loadingList() || combates().length === 0"
+        >
+          @if (combates().length === 0) {
+            <option value="">Sin combates registrados</option>
+          }
+          @for (item of combates(); track item.combate_id) {
+            <option [value]="item.combate_id">
+              [{{ estadoEtiqueta(item.estado) }}] {{ item.jugador_1_nombre }} vs {{ item.jugador_2_nombre }} — {{ item.formato }} (Ronda {{ item.ronda_actual }})
+            </option>
+          }
+        </select>
+        <button
+          type="button"
+          class="btn btn--ghost"
+          (click)="cargarCombates()"
+          [disabled]="loadingList()"
+        >
+          {{ loadingList() ? 'Cargando...' : 'Refrescar' }}
+        </button>
+        <button
+          type="button"
+          class="btn btn--primary"
+          (click)="requestNewCombat.emit()"
+        >
+          + Nuevo Duelo 1v1
+        </button>
+      </div>
+    </div>
+  </div>
+
+  @if (errorMessage()) {
+    <div class="error-banner" role="alert">
+      <span>{{ errorMessage() }}</span>
+      <button type="button" class="btn btn--ghost btn--sm" (click)="cargarCombates()">
+        Reintentar
+      </button>
+    </div>
+  }
+
+  @if (loadingDetail() && !combateActivo()) {
+    <div class="empty-state" role="status" aria-live="polite">
+      <strong>Cargando telemetría del combate...</strong>
+      <p>Conectando con el motor RNG de la Arena.</p>
+    </div>
+  } @else if (!combateActivo()) {
+    <div class="empty-state">
+      <strong>No hay un duelo seleccionado en la Arena</strong>
+      <p>Crea un nuevo enfrentamiento 1v1 para seleccionar robots del Garaje y ejecutar asaltos RNG.</p>
+      <div class="empty-actions">
+        <button type="button" class="btn btn--primary" (click)="requestNewCombat.emit()">
+          + Crear Primer Duelo 1v1
+        </button>
+      </div>
+    </div>
+  } @else {
+    @let combate = combateActivo()!;
+
+    <!-- Duel Stage (Matches Figura 4 Layout) -->
+    <div class="duel-stage" [class.duel-stage--strike]="hitAnimState() === 'strike'">
+      <!-- LEFT FIGHTER (J1) -->
+      <article
+        class="card fighter-card fighter-card--j1"
+        [class.fighter-card--winner]="combate.estado === 'FINALIZADO' && combate.ganador_id === combate.jugador_1_id"
+      >
+        <header class="fighter-header">
+          <div class="fighter-identity">
+            <span class="badge badge--cyan">Esquina J1</span>
+            @if (combate.estado === 'FINALIZADO' && combate.ganador_id === combate.jugador_1_id) {
+              <span class="badge badge--emerald">Ganador Oficial</span>
+            }
+          </div>
+          <h2 class="fighter-title">
+            {{ combate.robot_j1 ? combate.robot_j1.nombre_robot : 'Por Definir' }}
+            <span class="fighter-pilot">({{ combate.jugador_1_nombre }})</span>
+          </h2>
+        </header>
+
+        <div class="fighter-visual fighter-visual--j1">
+          <app-robot-avatar
+            [robotName]="combate.robot_j1?.nombre_robot || 'Robot J1'"
+            side="left"
+            [hp]="combate.robot_j1?.hp_actual ?? 100"
+            [chasis]="combate.robot_j1?.tipo_chasis || 'Chasis Base'"
+            [piezasCount]="combate.robot_j1?.piezas_equipadas?.length ?? 0"
+            [variant]="combate.robot_j1 ? 'active' : 'empty'"
+          />
+        </div>
+
+        @if (combate.robot_j1; as r1) {
+          <div class="hp-block">
+            <div class="hp-header">
+              <span class="hp-label">Integridad (HP)</span>
+              <span
+                [class]="'hp-status-pill hp-status-pill--' + hpTone(r1.hp_actual)"
+              >
+                @if (r1.hp_actual < 25) {
+                  <svg class="status-icon" viewBox="0 0 20 20" aria-hidden="true">
+                    <path d="M10 2L19 18H1L10 2Z" fill="currentColor" />
+                    <path d="M10 7V12M10 14.5V15.8" stroke="#020617" stroke-width="2" stroke-linecap="round" />
+                  </svg>
+                  <strong class="num">{{ r1.hp_actual | number: '1.0-1' }}% HP — CRÍTICO &lt; 25%</strong>
+                } @else if (r1.hp_actual < 50) {
+                  <span aria-hidden="true">▲</span>
+                  <strong class="num">{{ r1.hp_actual | number: '1.0-1' }}% HP — DAÑADO</strong>
+                } @else {
+                  <span aria-hidden="true">●</span>
+                  <strong class="num">{{ r1.hp_actual | number: '1.0-1' }}% HP</strong>
+                }
+              </span>
+            </div>
+
+            <progress
+              [class]="'hp-progress hp-progress--' + hpTone(r1.hp_actual)"
+              [value]="r1.hp_actual"
+              max="100"
+              [attr.aria-label]="'Salud de ' + r1.nombre_robot + ': ' + r1.hp_actual + ' por ciento'"
+            ></progress>
+
+            @if (r1.hp_actual < 25) {
+              <p class="embargo-flag" role="status">
+                <strong>EMBARGO ACTIVO (&lt; 25% HP):</strong> Se remitirá a Chatarrería al concluir el combate.
+              </p>
+            }
+          </div>
+
+          <div class="fighter-stats-line">
+            <span>
+              <strong>Fuerza:</strong>
+              <span class="num mono">{{ r1.fuerza_total }}</span>
+            </span>
+            <span class="stat-sep" aria-hidden="true">|</span>
+            <span>
+              <strong>Defensa:</strong>
+              <span class="num mono">{{ r1.defensa_total }}</span>
+              @if (isNudo(r1)) {
+                <span class="nudo-tag">(Nudo)</span>
+              }
+            </span>
+          </div>
+
+          <div class="pieces-list" aria-label="Equipamiento del robot 1">
+            @if (r1.piezas_equipadas.length > 0) {
+              @for (pieza of r1.piezas_equipadas; track $index) {
+                <span class="piece-chip">
+                  {{ pieza.nombre }}
+                  @if ((pieza.fuerza ?? 0) > 0) {
+                    <span class="mono">+{{ pieza.fuerza }}F</span>
+                  }
+                  @if ((pieza.defensa ?? 0) > 0) {
+                    <span class="mono">+{{ pieza.defensa }}D</span>
+                  }
+                </span>
+              }
+            } @else {
+              <span class="piece-chip piece-chip--muted">Chasis Nudo (Sin accesorios)</span>
+            }
+          </div>
+        } @else {
+          <p class="awaiting-note">Esperando selección de robot desde el Garaje de {{ combate.jugador_1_nombre }}.</p>
+        }
+
+        <footer class="fighter-score-footer">
+          <span>Marcador Torneo:</span>
+          <strong class="score-box num">[ {{ combate.rondas_ganadas_j1 }} ]</strong>
+          <span>{{ combate.rondas_ganadas_j1 === 1 ? 'Ronda Ganada' : 'Rondas Ganadas' }}</span>
+        </footer>
+      </article>
+
+      <!-- CENTER VS SCOREBOARD -->
+      <div class="vs-panel" aria-label="Marcador central del duelo">
+        <span class="badge badge--violet">{{ formatoEtiqueta() }}</span>
+        <div class="vs-emblem" aria-hidden="true">VS</div>
+
+        <div class="round-status">
+          @if (combate.estado === 'EN_CURSO') {
+            <p class="round-headline">Ronda {{ combate.ronda_actual }} en Curso</p>
+          } @else if (combate.estado === 'ESPERANDO_ALINEACION') {
+            <p class="round-headline">Esperando Alineación</p>
+          } @else {
+            <p class="round-headline">Combate Finalizado</p>
+          }
+          <span [class]="estadoBadgeClass(combate.estado)">
+            {{ estadoEtiqueta(combate.estado) }}
+          </span>
+        </div>
+
+        <div class="series-tracker" [attr.aria-label]="'Marcador global: ' + combate.rondas_ganadas_j1 + ' a ' + combate.rondas_ganadas_j2">
+          <div class="pip-row">
+            <span class="pip-label mono">J1</span>
+            @for (slot of roundSlots(); track slot) {
+              <span
+                class="round-pip"
+                [class.round-pip--j1-won]="combate.rondas_ganadas_j1 >= slot"
+              ></span>
+            }
+          </div>
+          <span class="series-score num mono">
+            {{ combate.rondas_ganadas_j1 }} — {{ combate.rondas_ganadas_j2 }}
+          </span>
+          <div class="pip-row">
+            @for (slot of roundSlots(); track slot) {
+              <span
+                class="round-pip"
+                [class.round-pip--j2-won]="combate.rondas_ganadas_j2 >= slot"
+              ></span>
+            }
+            <span class="pip-label mono">J2</span>
+          </div>
+        </div>
+
+        @if (ultimoAsalto(); as last) {
+          <div class="last-round-delta">
+            <span class="delta-title">Último Asalto #{{ last.numero_asalto }}</span>
+            <span class="mono num">J1 daño neto: {{ last.dmg_j1 }}</span>
+            <span class="mono num">J2 daño neto: {{ last.dmg_j2 }}</span>
+          </div>
+        }
+
+        <p class="combat-id-meta mono">
+          ID: {{ combate.combate_id.slice(-8) }}
+        </p>
+      </div>
+
+      <!-- RIGHT FIGHTER (J2) -->
+      <article
+        class="card fighter-card fighter-card--j2"
+        [class.fighter-card--winner]="combate.estado === 'FINALIZADO' && combate.ganador_id === combate.jugador_2_id"
+      >
+        <header class="fighter-header">
+          <div class="fighter-identity">
+            <span class="badge badge--rose">Esquina J2</span>
+            @if (combate.estado === 'FINALIZADO' && combate.ganador_id === combate.jugador_2_id) {
+              <span class="badge badge--emerald">Ganador Oficial</span>
+            }
+          </div>
+          <h2 class="fighter-title">
+            {{ combate.robot_j2 ? combate.robot_j2.nombre_robot : 'Por Definir' }}
+            <span class="fighter-pilot">({{ combate.jugador_2_nombre }})</span>
+          </h2>
+        </header>
+
+        <div class="fighter-visual fighter-visual--j2">
+          <app-robot-avatar
+            [robotName]="combate.robot_j2?.nombre_robot || 'Robot J2'"
+            side="right"
+            [hp]="combate.robot_j2?.hp_actual ?? 100"
+            [chasis]="combate.robot_j2?.tipo_chasis || 'Nudo'"
+            [piezasCount]="combate.robot_j2?.piezas_equipadas?.length ?? 0"
+            [variant]="combate.robot_j2 ? 'active' : 'empty'"
+          />
+        </div>
+
+        @if (combate.robot_j2; as r2) {
+          <div class="hp-block">
+            <div class="hp-header">
+              <span class="hp-label">Integridad (HP)</span>
+              <span
+                [class]="'hp-status-pill hp-status-pill--' + hpTone(r2.hp_actual)"
+              >
+                @if (r2.hp_actual < 25) {
+                  <svg class="status-icon" viewBox="0 0 20 20" aria-hidden="true">
+                    <path d="M10 2L19 18H1L10 2Z" fill="currentColor" />
+                    <path d="M10 7V12M10 14.5V15.8" stroke="#020617" stroke-width="2" stroke-linecap="round" />
+                  </svg>
+                  <strong class="num">{{ r2.hp_actual | number: '1.0-1' }}% HP — CRÍTICO &lt; 25%</strong>
+                } @else if (r2.hp_actual < 50) {
+                  <span aria-hidden="true">▲</span>
+                  <strong class="num">{{ r2.hp_actual | number: '1.0-1' }}% HP — DAÑADO</strong>
+                } @else {
+                  <span aria-hidden="true">●</span>
+                  <strong class="num">{{ r2.hp_actual | number: '1.0-1' }}% HP</strong>
+                }
+              </span>
+            </div>
+
+            <progress
+              [class]="'hp-progress hp-progress--' + hpTone(r2.hp_actual)"
+              [value]="r2.hp_actual"
+              max="100"
+              [attr.aria-label]="'Salud de ' + r2.nombre_robot + ': ' + r2.hp_actual + ' por ciento'"
+            ></progress>
+
+            @if (r2.hp_actual < 25) {
+              <p class="embargo-flag" role="status">
+                <strong>EMBARGO ACTIVO (&lt; 25% HP):</strong> Se remitirá a Chatarrería al concluir el combate.
+              </p>
+            }
+          </div>
+
+          <div class="fighter-stats-line">
+            <span>
+              <strong>Fuerza:</strong>
+              <span class="num mono">{{ r2.fuerza_total }}</span>
+            </span>
+            <span class="stat-sep" aria-hidden="true">|</span>
+            <span>
+              <strong>Defensa:</strong>
+              <span class="num mono">{{ r2.defensa_total }}</span>
+              @if (isNudo(r2)) {
+                <span class="nudo-tag">(Nudo)</span>
+              }
+            </span>
+          </div>
+
+          <div class="pieces-list" aria-label="Equipamiento del robot 2">
+            @if (r2.piezas_equipadas.length > 0) {
+              @for (pieza of r2.piezas_equipadas; track $index) {
+                <span class="piece-chip">
+                  {{ pieza.nombre }}
+                  @if ((pieza.fuerza ?? 0) > 0) {
+                    <span class="mono">+{{ pieza.fuerza }}F</span>
+                  }
+                  @if ((pieza.defensa ?? 0) > 0) {
+                    <span class="mono">+{{ pieza.defensa }}D</span>
+                  }
+                </span>
+              }
+            } @else {
+              <span class="piece-chip piece-chip--muted">Chasis Nudo (Sin accesorios)</span>
+            }
+          </div>
+        } @else {
+          <p class="awaiting-note">Esperando selección de robot desde el Garaje de {{ combate.jugador_2_nombre }}.</p>
+        }
+
+        <footer class="fighter-score-footer">
+          <span>Marcador Torneo:</span>
+          <strong class="score-box num">[ {{ combate.rondas_ganadas_j2 }} ]</strong>
+          <span>{{ combate.rondas_ganadas_j2 === 1 ? 'Ronda Ganada' : 'Rondas' }}</span>
+        </footer>
+      </article>
+    </div>
+
+    <!-- LINEUP SELECTION PANEL (When ESPERANDO_ALINEACION) -->
+    @if (combate.estado === 'ESPERANDO_ALINEACION') {
+      <section class="action-panel lineup-panel" aria-labelledby="lineup-heading">
+        <div class="action-panel-header">
+          <h3 id="lineup-heading">Confirmación de Alineaciones desde el Garaje</h3>
+          <span class="badge badge--amber">Paso previo al combate</span>
+        </div>
+        <p class="panel-desc">
+          Cada piloto elige su robot activo vía <code class="mono">GET /api/v1/jugadores/:id/garaje</code> y confirma con <code class="mono">POST /seleccionar-alineacion</code>.
+        </p>
+
+        <div class="lineup-grid">
+          <!-- Lineup J1 -->
+          <div class="lineup-box">
+            <div class="lineup-box-header">
+              <strong>{{ combate.jugador_1_nombre }} (J1)</strong>
+              <span [class]="combate.alineacion_j1_lista ? 'badge badge--emerald' : 'badge badge--amber'">
+                {{ combate.alineacion_j1_lista ? 'Listo' : 'Pendiente' }}
+              </span>
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="lineup-j1-select">Robot para {{ combate.jugador_1_nombre }}</label>
+              <p id="lineup-j1-hint" class="field-hint">
+                {{ loadingGarajeJ1() ? 'Consultando Garaje...' : 'Robots activos disponibles para el piloto 1.' }}
+              </p>
+              <select
+                id="lineup-j1-select"
+                class="form-control"
+                [ngModel]="selectedRobotJ1()"
+                (ngModelChange)="selectedRobotJ1.set($event)"
+                aria-describedby="lineup-j1-hint"
+                [disabled]="loadingGarajeJ1()"
+              >
+                @for (robot of garajeJ1(); track robot.robot_id) {
+                  <option [value]="robot.robot_id">
+                    {{ robot.nombre_robot }} — F:{{ robot.fuerza_total }} | D:{{ robot.defensa_total }} | HP:{{ robot.hp_actual }}%
+                  </option>
+                }
+              </select>
+            </div>
+            <button
+              type="button"
+              class="btn btn--primary"
+              (click)="confirmarAlineacion('J1')"
+              [disabled]="confirmingJ1() || !selectedRobotJ1()"
+            >
+              {{ confirmingJ1() ? 'Confirmando...' : (combate.alineacion_j1_lista ? 'Actualizar Robot J1' : 'Confirmar Alineación J1') }}
+            </button>
+          </div>
+
+          <!-- Lineup J2 -->
+          <div class="lineup-box">
+            <div class="lineup-box-header">
+              <strong>{{ combate.jugador_2_nombre }} (J2)</strong>
+              <span [class]="combate.alineacion_j2_lista ? 'badge badge--emerald' : 'badge badge--amber'">
+                {{ combate.alineacion_j2_lista ? 'Listo' : 'Pendiente' }}
+              </span>
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="lineup-j2-select">Robot para {{ combate.jugador_2_nombre }}</label>
+              <p id="lineup-j2-hint" class="field-hint">
+                {{ loadingGarajeJ2() ? 'Consultando Garaje...' : 'Robots activos disponibles para el piloto 2.' }}
+              </p>
+              <select
+                id="lineup-j2-select"
+                class="form-control"
+                [ngModel]="selectedRobotJ2()"
+                (ngModelChange)="selectedRobotJ2.set($event)"
+                aria-describedby="lineup-j2-hint"
+                [disabled]="loadingGarajeJ2()"
+              >
+                @for (robot of garajeJ2(); track robot.robot_id) {
+                  <option [value]="robot.robot_id">
+                    {{ robot.nombre_robot }} — F:{{ robot.fuerza_total }} | D:{{ robot.defensa_total }} | HP:{{ robot.hp_actual }}%
+                  </option>
+                }
+              </select>
+            </div>
+            <button
+              type="button"
+              class="btn btn--danger"
+              (click)="confirmarAlineacion('J2')"
+              [disabled]="confirmingJ2() || !selectedRobotJ2()"
+            >
+              {{ confirmingJ2() ? 'Confirmando...' : (combate.alineacion_j2_lista ? 'Actualizar Robot J2' : 'Confirmar Alineación J2') }}
+            </button>
+          </div>
+        </div>
+      </section>
+    }
+
+    <!-- COMBAT CONTROLS (When EN_CURSO) -->
+    @if (combate.estado === 'EN_CURSO') {
+      <section class="action-panel controls-panel" aria-labelledby="controls-heading">
+        <div class="action-panel-header">
+          <h3 id="controls-heading">Controles de Simulación RNG y Orquestación</h3>
+          @if (readyToFinalize()) {
+            <span class="badge badge--emerald">Condición de cierre alcanzada</span>
+          }
+        </div>
+        <div class="controls-row">
+          <button
+            type="button"
+            class="btn btn--primary"
+            (click)="ejecutarAsalto(false)"
+            [disabled]="executingRound() || finalizing()"
+          >
+            {{ executingRound() ? 'Simulando RNG...' : 'Ejecutar Asalto RNG' }}
+          </button>
+
+          <button
+            type="button"
+            class="btn btn--amber"
+            (click)="ejecutarAsalto(true)"
+            [disabled]="executingRound() || finalizing()"
+          >
+            Simular Asalto Ejemplo PDF (RNG 0.85/0.40)
+          </button>
+
+          <button
+            type="button"
+            class="btn btn--danger"
+            (click)="abrirModalFinalizar()"
+            [disabled]="executingRound() || finalizing()"
+          >
+            Finalizar Combate y Disparar Webhooks
+          </button>
+        </div>
+      </section>
+    }
+
+    <!-- POST-COMBAT SUMMARY (When FINALIZADO) -->
+    @if (combate.estado === 'FINALIZADO') {
+      <section class="action-panel finalized-panel" aria-labelledby="finalized-heading">
+        <div class="action-panel-header">
+          <h3 id="finalized-heading">Resolución Oficial y Despacho de Webhooks</h3>
+          <span class="badge badge--emerald">Combate Concluido</span>
+        </div>
+
+        <div class="finalized-grid">
+          <div class="finalized-stat">
+            <span class="finalized-label">Ganador (+$300 Garaje)</span>
+            <strong>
+              {{ combate.ganador_id === combate.jugador_1_id ? combate.jugador_1_nombre : combate.jugador_2_nombre }}
+            </strong>
+            @if (ultimoResultadoFinal(); as fin) {
+              <span class="mono num elo-delta">
+                ELO: {{ fin.elo_actualizado.ganador.anterior }} → {{ fin.elo_actualizado.ganador.nuevo }}
+              </span>
+            }
+          </div>
+
+          <div class="finalized-stat">
+            <span class="finalized-label">Participante (+$100 Garaje)</span>
+            <strong>
+              {{ combate.perdedor_id === combate.jugador_1_id ? combate.jugador_1_nombre : combate.jugador_2_nombre }}
+            </strong>
+            @if (ultimoResultadoFinal(); as fin) {
+              <span class="mono num elo-delta">
+                ELO: {{ fin.elo_actualizado.perdedor.anterior }} → {{ fin.elo_actualizado.perdedor.nuevo }}
+              </span>
+            }
+          </div>
+
+          <div class="finalized-stat">
+            <span class="finalized-label">Embargos (&lt; 25% HP)</span>
+            <strong>{{ combate.embargos_detectados.length }} robot(s)</strong>
+          </div>
+        </div>
+
+        @if (combate.webhooks_resultados.length > 0) {
+          <div class="webhooks-list">
+            <h4 class="webhooks-subheading">Resultado de Llamadas HTTP Inter-Módulo (Patrón 1)</h4>
+            <ul>
+              @for (wh of combate.webhooks_resultados; track $index) {
+                <li class="webhook-item">
+                  <span [class]="wh.ok ? 'badge badge--emerald' : 'badge badge--amber'">
+                    {{ wh.ok ? 'HTTP ' + (wh.status || 200) : 'Aviso ' + (wh.status || 'Offline') }}
+                  </span>
+                  <strong class="mono">{{ wh.evento }}</strong>
+                  @if (wh.error) {
+                    <span class="webhook-err">{{ wh.error }}</span>
+                  }
+                </li>
+              }
+            </ul>
+          </div>
+        }
+      </section>
+    }
+
+    <!-- LIVE COMBAT & WEBHOOK CONSOLE (Matches Figura 4 Bottom Panel) -->
+    <section class="console-section" aria-labelledby="combat-log-heading">
+      <div class="console-header">
+        <div class="console-title-group">
+          <h3 id="combat-log-heading" class="console-heading">
+            LOG DE EVENTOS DE COMBATE EN TIEMPO REAL (RNG &amp; APIS)
+          </h3>
+          <span class="badge badge--slate num">{{ logEventos().length }} eventos</span>
+        </div>
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm"
+          (click)="sincronizarLogEventos()"
+          [disabled]="loadingLogs()"
+        >
+          {{ loadingLogs() ? 'Sincronizando...' : 'Sincronizar Log' }}
+        </button>
+      </div>
+
+      <div
+        #logContainer
+        class="combat-console"
+        tabindex="0"
+        role="region"
+        aria-labelledby="combat-log-heading"
+      >
+        @if (logEventos().length === 0) {
+          <p class="console-empty mono">
+            &gt; En espera de ejecución de asaltos RNG... Usa "Ejecutar Asalto RNG" o "Simular Asalto Ejemplo PDF".
+          </p>
+        } @else {
+          <ol class="console-list">
+            @for (ev of logEventos(); track $index) {
+              <li [class]="logLineClass(ev)">
+                <span class="log-prefix mono">{{ logPrefix(ev) }}</span>
+                <span class="log-text">{{ cleanAccionText(ev) }}</span>
+                @if (ev.tipo === 'ATAQUE' && ev.dmg_neto !== null && ev.dmg_neto !== undefined) {
+                  <span class="log-telemetry mono num">
+                    [Asalto {{ ev.asalto }} · Neto: {{ ev.dmg_neto }}]
+                  </span>
+                }
+              </li>
+            }
+          </ol>
+        }
+      </div>
+    </section>
+  }
+
+  <!-- NATIVE <dialog> CONFIRMATION MODAL FOR FINALIZE + WEBHOOKS -->
+  <dialog
+    #finalizeDialog
+    aria-labelledby="finalize-dialog-title"
+    aria-describedby="finalize-dialog-desc"
+    [attr.closedby]="'any'"
+    (close)="onFinalizeDialogClose()"
+    (pointerdown)="onFinalizePointerDown($event)"
+    (pointerup)="onFinalizePointerUp($event)"
+  >
+    <div class="dialog-shell">
+      <header class="dialog-header">
+        <h2 id="finalize-dialog-title" class="dialog-title">
+          Confirmar Cierre de Combate y Despacho de Webhooks
+        </h2>
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm"
+          (click)="cerrarModalFinalizar('cancel')"
+          aria-label="Cerrar confirmación de finalización"
+        >
+          Cerrar
+        </button>
+      </header>
+
+      <div class="dialog-body">
+        <p id="finalize-dialog-desc" class="dialog-lead">
+          Al ejecutar <code class="mono">POST /api/v1/arena/combates/:id/finalizar</code> se actualizará el ranking ELO y se dispararán webhooks HTTP síncronos hacia Garaje y Chatarrería.
+        </p>
+
+        @if (finalizeModalError()) {
+          <div class="error-banner" role="alert">
+            <span>{{ finalizeModalError() }}</span>
+          </div>
+        }
+
+        @if (projectedWinner(); as proj) {
+          <div class="preview-block">
+            <h3 class="preview-title">1. Premios a Inyectar en Garaje (<code class="mono">PUT /saldo</code>)</h3>
+            <ul class="preview-list">
+              <li>
+                <span class="badge badge--emerald">+$300 VICTORIA</span>
+                <strong>{{ proj.ganadorNombre }}</strong>
+                <span class="mono muted-id">({{ proj.ganadorId.slice(-6) }})</span>
+              </li>
+              <li>
+                <span class="badge badge--cyan">+$100 PARTICIPACIÓN</span>
+                <strong>{{ proj.perdedorNombre }}</strong>
+                <span class="mono muted-id">({{ proj.perdedorId.slice(-6) }})</span>
+              </li>
+            </ul>
+          </div>
+        }
+
+        <div class="preview-block">
+          <h3 class="preview-title">2. Evaluación de Embargos (&lt; 25% HP)</h3>
+          @if (projectedEmbargos().length > 0) {
+            <ul class="preview-list">
+              @for (emb of projectedEmbargos(); track emb.robotId) {
+                <li class="embargo-preview-item">
+                  <div class="embargo-preview-top">
+                    <span class="badge badge--rose">EMBARGO CRÍTICO</span>
+                    <strong>{{ emb.robotNombre }} ({{ emb.jugadorNombre }})</strong>
+                    <span class="mono num">{{ emb.hpActual | number: '1.0-1' }}% HP</span>
+                  </div>
+                  <p class="embargo-preview-detail">
+                    Garaje <code class="mono">POST /embargo-piezas</code> (remoción) + Chatarrería <code class="mono">POST /recepcion-desecho</code> (valor estimado: <strong class="mono">${{ emb.precioChatarraEstimado | number: '1.2-2' }}</strong>).
+                  </p>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="no-embargo-note">
+              Ningún robot presenta HP &lt; 25%. Solo se inyectarán los premios de billetera y se actualizará el ELO.
+            </p>
+          }
+        </div>
+      </div>
+
+      <footer class="dialog-footer">
+        <button
+          type="button"
+          class="btn btn--ghost"
+          (click)="cerrarModalFinalizar('cancel')"
+          [disabled]="finalizing()"
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          class="btn btn--danger"
+          (click)="confirmarFinalizacion()"
+          [disabled]="finalizing()"
+        >
+          {{ finalizing() ? 'Ejecutando Webhooks...' : 'Confirmar y Disparar Webhooks' }}
+        </button>
+      </footer>
+    </div>
+  </dialog>
+</section>

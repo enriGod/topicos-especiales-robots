@@ -1,0 +1,706 @@
+/* ==========================================================================
+   Header & Cross-Module Navigation
+   ========================================================================== */
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: rgb(7 11 20 / 0.92);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.header-inner {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 0.9rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.header-brand-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+}
+
+.module-kicker {
+  margin: 0 0 0.15rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--accent-sky);
+}
+
+.app-title {
+  margin: 0;
+  font-size: clamp(1.15rem, 2.2vw, 1.55rem);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.pilot-highlight {
+  color: var(--accent-sky);
+}
+
+.header-status-cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.wallet-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.95rem;
+  min-height: 40px;
+  border-radius: 999px;
+  background: rgb(6 78 59 / 0.48);
+  border: 1px solid rgb(52 211 153 / 0.55);
+  color: #ecfdf5;
+}
+
+.wallet-label {
+  font-size: 0.86rem;
+  color: #a7f3d0;
+}
+
+.wallet-value {
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  color: #6ee7b7;
+}
+
+.bankruptcy-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0.4rem 0.85rem;
+  border-radius: 999px;
+  background: #7f1d1d;
+  border: 1px solid #f87171;
+  color: #fef2f2;
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.header-controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.module-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.nav-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0.35rem 0.8rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-panel);
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+.nav-pill:hover {
+  color: var(--text-primary);
+  border-color: var(--accent-blue);
+}
+
+.nav-tienda:hover {
+  border-color: var(--accent-cyan);
+  color: #a5f3fc;
+}
+
+.nav-chatarreria:hover {
+  border-color: var(--accent-crimson);
+  color: #fecdd3;
+}
+
+.nav-arena:hover {
+  border-color: var(--accent-indigo);
+  color: #c7d2fe;
+}
+
+.nav-active {
+  background: rgb(29 78 216 / 0.35);
+  border-color: var(--accent-sky);
+  color: #f8fafc;
+}
+
+.pilot-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pilot-switcher-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.pilot-select {
+  width: auto;
+  min-width: 12.5rem;
+  min-height: 36px;
+  padding: 0.35rem 0.65rem;
+  font-size: 0.86rem;
+}
+
+/* ==========================================================================
+   Main Layout & Panels
+   ========================================================================== */
+.main-shell {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.alert-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1.05rem;
+  border-radius: var(--radius-md);
+  font-size: 0.92rem;
+}
+
+.alert-error {
+  background: rgb(127 29 29 / 0.38);
+  border: 1px solid #f87171;
+  color: #fecaca;
+}
+
+.alert-bankruptcy {
+  background: rgb(120 53 15 / 0.42);
+  border: 1px solid #fbbf24;
+  color: #fef3c7;
+}
+
+.garage-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (max-width: 1024px) {
+  .garage-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.15rem;
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-panel);
+}
+
+.panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.panel-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.panel-eyebrow {
+  margin: 0 0 0.2rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: var(--text-muted);
+}
+
+.panel-title {
+  margin: 0;
+  font-size: 1.12rem;
+  font-weight: 800;
+  letter-spacing: 0.015em;
+}
+
+.sub-heading-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.55rem;
+}
+
+.sub-heading {
+  margin: 0 0 0.5rem;
+  font-size: 0.86rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--accent-sky);
+}
+
+.sub-heading-row .sub-heading {
+  margin-bottom: 0;
+}
+
+.sub-hint {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* ==========================================================================
+   Robot Selector Strip & Attributes Panel (Figura 3)
+   ========================================================================== */
+.robot-selector-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.robot-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  min-height: 48px;
+  padding: 0.5rem 0.85rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.robot-tab:hover {
+  border-color: var(--accent-blue);
+  color: var(--text-primary);
+}
+
+.robot-tab-active {
+  background: rgb(29 78 216 / 0.28);
+  border-color: var(--accent-sky);
+  color: var(--text-primary);
+}
+
+.robot-tab-name {
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.robot-tab-meta {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.robot-tab-active .robot-tab-meta {
+  color: #bae6fd;
+}
+
+.stats-panel {
+  padding: 0.95rem 1.05rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+}
+
+.stats-list {
+  margin: 0;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.stat-row {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.65rem;
+}
+
+@media (max-width: 480px) {
+  .stat-row {
+    grid-template-columns: 1fr;
+    gap: 0.2rem;
+  }
+}
+
+.stat-row dt {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.stat-row dd {
+  margin: 0;
+}
+
+.stat-value {
+  font-family: var(--font-mono);
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.stat-fuerza {
+  color: #fda4af;
+}
+
+.stat-defensa {
+  color: #67e8f9;
+}
+
+.stat-health-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.health-label-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.valuation-note {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+/* ==========================================================================
+   Equipment Slots & Inventory Cards
+   ========================================================================== */
+.slot-kicker {
+  margin: 0 0 0.1rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent-sky);
+}
+
+.item-name {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.item-type {
+  margin: 0.1rem 0 0;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.item-stats-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.stat-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.5rem;
+  border-radius: 0.35rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.chip-atk {
+  background: rgb(244 63 94 / 0.15);
+  color: #fda4af;
+}
+
+.chip-def {
+  background: rgb(34 211 238 / 0.15);
+  color: #67e8f9;
+}
+
+.chip-price {
+  background: rgb(16 185 129 / 0.14);
+  color: #6ee7b7;
+}
+
+.part-hp-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.item-hp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.hp-text {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.text-critical {
+  color: #fca5a5;
+}
+
+.origin-tag {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.btn-full {
+  width: 100%;
+}
+
+.robot-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.empty-box {
+  margin: 0;
+  padding: 1.15rem;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border-strong);
+  background: rgb(13 19 33 / 0.6);
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.empty-inline-hint {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--text-muted);
+}
+
+/* ==========================================================================
+   Cross-Module CTA Buttons (Figura 3)
+   ========================================================================== */
+.cross-nav-section {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.cta-stack {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.cta-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  min-height: 56px;
+  padding: 0.85rem 1.05rem;
+  border-radius: var(--radius-md);
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition: transform 0.14s ease, filter 0.16s ease, border-color 0.16s ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cta-btn:hover {
+    transform: translateY(-1px);
+  }
+}
+
+.cta-btn:hover {
+  filter: brightness(1.08);
+}
+
+.cta-title {
+  font-size: 0.98rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.cta-desc {
+  font-size: 0.8rem;
+  opacity: 0.92;
+}
+
+.cta-tienda {
+  background: linear-gradient(135deg, #0e7490, #0891b2);
+  border-color: #22d3ee;
+  color: #ecfeff;
+}
+
+.cta-chatarreria {
+  background: linear-gradient(135deg, #9f1239, #be123c);
+  border-color: #fb7185;
+  color: #fff1f2;
+}
+
+.cta-arena {
+  background: linear-gradient(135deg, #3730a3, #4f46e5);
+  border-color: #818cf8;
+  color: #eef2ff;
+}
+
+/* ==========================================================================
+   Bottom Wallet & Financial Table Section
+   ========================================================================== */
+.wallet-summary-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.wallet-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 380px) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .wallet-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.wallet-form-card {
+  padding: 1rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+/* ==========================================================================
+   Dialog Inner Helpers & Toast Text
+   ========================================================================== */
+.dialog-intro {
+  margin: 0 0 0.9rem;
+  font-size: 0.92rem;
+  color: var(--text-secondary);
+}
+
+.preset-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+@media (max-width: 520px) {
+  .preset-cards {
+    grid-template-columns: 1fr;
+  }
+}
+
+.preset-chassis-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.18rem;
+  min-height: 48px;
+  padding: 0.55rem 0.65rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.8rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.preset-chassis-active {
+  border-color: var(--accent-sky);
+  background: rgb(29 78 216 / 0.28);
+  color: var(--text-primary);
+}
+
+.impact-list {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 0.45rem;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.embargo-fieldset {
+  margin: 0 0 1rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.radio-stack {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 0.45rem;
+}
+
+.choice-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  min-height: 36px;
+  padding: 0.25rem 0;
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.toast-text {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}

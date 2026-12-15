@@ -1,0 +1,30 @@
+.cell-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.cell-amount {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.amount-credit {
+  color: var(--accent-emerald);
+}
+
+.amount-debit {
+  color: var(--accent-crimson);
+}
+
+.cell-saldo {
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.empty-table {
+  margin: 0;
+  padding: 1.5rem 1rem;
+  text-align: center;
+  color: var(--text-muted);
+}

@@ -1,0 +1,169 @@
+<a class="skip-link visually-hidden" href="#main-content">
+  Saltar al contenido principal
+</a>
+
+<div class="app-shell">
+  <!-- Top Cross-Module Navigation Bar -->
+  <div class="ecosystem-bar">
+    <div class="shell-container ecosystem-inner">
+      <nav class="module-nav" aria-label="Navegación entre módulos del sistema">
+        @for (link of pilotContext.crossModuleLinks(); track link.id) {
+          <a
+            [href]="link.url"
+            class="module-link"
+            [class.module-link--active]="link.active"
+            [attr.aria-current]="link.active ? 'page' : null"
+          >
+            {{ link.shortLabel }}
+          </a>
+        }
+      </nav>
+
+      <!-- Synced Pilot Context Switcher (localStorage: robots_jugador_id) -->
+      <div class="pilot-context-bar">
+        <label class="pilot-context-label" for="active-pilot-select">Piloto:</label>
+        <select
+          id="active-pilot-select"
+          class="form-control pilot-select"
+          [ngModel]="pilotContext.jugadorId()"
+          (ngModelChange)="onPilotChange($event)"
+        >
+          @for (opt of pilotSelectorOptions(); track opt.id) {
+            <option [value]="opt.id">{{ opt.label }}</option>
+          }
+        </select>
+
+        @let saldo = pilotContext.saldoActual();
+        @if (saldo !== null) {
+          <span class="badge badge--emerald num mono" aria-label="Saldo del piloto en Garaje">
+            Billetera: ${{ saldo | number: '1.0-2' }}
+          </span>
+        }
+      </div>
+    </div>
+  </div>
+
+  <!-- Arena Main Header (Matches Figura 4 Banner) -->
+  <header class="arena-header">
+    <div class="shell-container arena-header-inner">
+      <div class="header-brand">
+        <span class="badge badge--cyan">Módulo 4 · Italo Visconti</span>
+        <h1 class="arena-title">ARENA VIRTUAL — DUELO 1v1 (BEST OF 3)</h1>
+        <p class="arena-subtitle">
+          Simulación probabilística RNG, embargo automático (&lt; 25% HP), webhooks HTTP hacia Garaje y Chatarrería, Leaderboard ELO y Torneos.
+        </p>
+      </div>
+
+      <div class="header-actions">
+        <button
+          type="button"
+          class="btn btn--primary"
+          (click)="abrirCrearCombate()"
+        >
+          + Nuevo Duelo 1v1
+        </button>
+      </div>
+    </div>
+
+    <!-- Primary View Tabs -->
+    <div class="shell-container tabs-container">
+      <div
+        class="arena-tablist"
+        role="tablist"
+        aria-label="Secciones de la Arena Virtual"
+      >
+        @for (tab of tabs; track tab.id; let idx = $index) {
+          <button
+            type="button"
+            role="tab"
+            [id]="'tab-' + tab.id"
+            class="arena-tab"
+            [class.arena-tab--active]="activeTab() === tab.id"
+            [attr.aria-selected]="activeTab() === tab.id ? 'true' : 'false'"
+            [attr.aria-controls]="'panel-' + tab.id"
+            [attr.tabindex]="activeTab() === tab.id ? 0 : -1"
+            (click)="selectTab(tab.id)"
+            (keydown)="onTabKeydown($event, idx)"
+          >
+            {{ tab.label }}
+            @if (tab.id === 'leaderboard' && leaderboard().length > 0) {
+              <span class="tab-count num">{{ leaderboard().length }}</span>
+            }
+          </button>
+        }
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Landmark -->
+  <main id="main-content" class="shell-container main-content" tabindex="-1">
+    <div
+      id="panel-arena"
+      role="tabpanel"
+      aria-labelledby="tab-arena"
+      [hidden]="activeTab() !== 'arena'"
+    >
+      <app-arena-duel
+        (requestNewCombat)="abrirCrearCombate()"
+        (combatFinalized)="onCombatFinalized()"
+      />
+    </div>
+
+    @if (activeTab() === 'leaderboard') {
+      <div
+        id="panel-leaderboard"
+        role="tabpanel"
+        aria-labelledby="tab-leaderboard"
+      >
+        <app-leaderboard
+          [pilotos]="leaderboard()"
+          [loading]="loadingLeaderboard()"
+          [error]="leaderboardError()"
+          (refreshRequested)="cargarLeaderboard()"
+          (challengePilot)="abrirCrearCombate($event)"
+        />
+      </div>
+    }
+
+    @if (activeTab() === 'torneos') {
+      <div
+        id="panel-torneos"
+        role="tabpanel"
+        aria-labelledby="tab-torneos"
+      >
+        <app-tournaments [leaderboardPilots]="leaderboard()" />
+      </div>
+    }
+
+    @if (activeTab() === 'estadisticas') {
+      <div
+        id="panel-estadisticas"
+        role="tabpanel"
+        aria-labelledby="tab-estadisticas"
+      >
+        <app-stats-panel
+          [stats]="stats()"
+          [loading]="loadingStats()"
+          [error]="statsError()"
+          (refreshRequested)="cargarEstadisticas()"
+        />
+      </div>
+    }
+  </main>
+
+  <footer class="arena-footer">
+    <div class="shell-container footer-inner">
+      <span>Sistema Distribuido de Batallas de Robots Virtuales · Módulo 4: Arena de Combate</span>
+      <span class="mono footer-ports">Web :4204 · Arena API :3004 · Garaje :3003 · Chatarrería :3002</span>
+    </div>
+  </footer>
+</div>
+
+<!-- Native Modal Dialog for Creating 1v1 Combats -->
+<app-create-combat-dialog
+  [leaderboardPilots]="leaderboard()"
+  (combatCreated)="onCombatCreated($event)"
+/>
+
+<!-- Non-Modal Popover Notifications (suppressed while modals are open) -->
+<app-toast-region />

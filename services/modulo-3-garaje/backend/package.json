@@ -1,0 +1,25 @@
+{
+  "name": "modulo-3-garaje-backend",
+  "version": "1.0.0",
+  "description": "Módulo 3: Garaje, Jugador y Finanzas — Microservicio REST con Express y Mongoose",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "seed": "node src/seed.js",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "helmet": "^8.1.0",
+    "mongoose": "^8.13.0",
+    "swagger-ui-express": "^5.0.1"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^10.1.4",
+    "supertest": "^7.0.0",
+    "vitest": "^3.1.1"
+  }
+}

@@ -1,0 +1,103 @@
+<div
+  class="table-wrapper"
+  tabindex="0"
+  role="region"
+  [attr.aria-labelledby]="headingId()"
+>
+  @if (sortedMovimientos().length > 0) {
+    <table class="data-table">
+      <caption class="visually-hidden">
+        Historial de movimientos financieros del piloto. Usa los botones de cabecera para ordenar por columna.
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col" [attr.aria-sort]="getAriaSort('fecha')">
+            <button
+              type="button"
+              class="sort-btn"
+              aria-description="Ordenable"
+              (click)="toggleSort('fecha')"
+            >
+              <span>Fecha</span>
+              <span class="sort-icon" aria-hidden="true">{{ getSortGlyph('fecha') }}</span>
+            </button>
+          </th>
+          <th scope="col" [attr.aria-sort]="getAriaSort('tipo_operacion')">
+            <button
+              type="button"
+              class="sort-btn"
+              aria-description="Ordenable"
+              (click)="toggleSort('tipo_operacion')"
+            >
+              <span>Operación</span>
+              <span class="sort-icon" aria-hidden="true">{{ getSortGlyph('tipo_operacion') }}</span>
+            </button>
+          </th>
+          <th scope="col" [attr.aria-sort]="getAriaSort('detalle')">
+            <button
+              type="button"
+              class="sort-btn"
+              aria-description="Ordenable"
+              (click)="toggleSort('detalle')"
+            >
+              <span>Detalle</span>
+              <span class="sort-icon" aria-hidden="true">{{ getSortGlyph('detalle') }}</span>
+            </button>
+          </th>
+          <th scope="col" [attr.aria-sort]="getAriaSort('monto')">
+            <button
+              type="button"
+              class="sort-btn"
+              aria-description="Ordenable"
+              (click)="toggleSort('monto')"
+            >
+              <span>Monto</span>
+              <span class="sort-icon" aria-hidden="true">{{ getSortGlyph('monto') }}</span>
+            </button>
+          </th>
+          <th scope="col" [attr.aria-sort]="getAriaSort('saldo_resultante')">
+            <button
+              type="button"
+              class="sort-btn"
+              aria-description="Ordenable"
+              (click)="toggleSort('saldo_resultante')"
+            >
+              <span>Saldo Resultante</span>
+              <span class="sort-icon" aria-hidden="true">{{ getSortGlyph('saldo_resultante') }}</span>
+            </button>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of sortedMovimientos(); track row.index) {
+          <tr>
+            <td data-label="Fecha" class="cell-mono">{{ formatDate(row.mov.fecha) }}</td>
+            <td data-label="Operación">
+              <span class="badge" [class.badge-emerald]="row.isCredit" [class.badge-crimson]="!row.isCredit">
+                {{ formatOperacionLabel(row.mov.tipo_operacion) }}
+              </span>
+            </td>
+            <td data-label="Detalle">{{ row.mov.detalle || '—' }}</td>
+            <td
+              data-label="Monto"
+              class="cell-mono cell-amount"
+              [class.amount-credit]="row.isCredit"
+              [class.amount-debit]="!row.isCredit"
+            >
+              {{ row.isCredit ? '+' : '-' }}{{ formatCurrency(row.mov.monto) }}
+            </td>
+            <td data-label="Saldo Resultante" class="cell-mono cell-saldo">
+              {{ formatCurrency(row.mov.saldo_resultante) }}
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  } @else {
+    <p class="empty-table">No existen movimientos financieros registrados todavía.</p>
+  }
+</div>
+
+<div class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
+  {{ sortAnnouncement() }}
+</div>

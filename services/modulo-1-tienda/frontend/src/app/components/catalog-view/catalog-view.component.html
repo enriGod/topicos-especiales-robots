@@ -1,0 +1,444 @@
+<section class="catalog-section" aria-labelledby="catalog-heading">
+  <div class="section-intro">
+    <div>
+      <h2 id="catalog-heading" class="section-title">Catálogo de Fábrica · 100% HP</h2>
+      <p class="section-subtitle">
+        Componentes nuevos con garantía oficial. Todas las compras se sincronizan al instante con tu Garaje y Billetera.
+      </p>
+    </div>
+
+    <div class="catalog-summary-pills" aria-label="Resumen del catálogo">
+      <span class="summary-pill">
+        <strong>{{ items().length }}</strong> productos
+      </span>
+      <span class="summary-pill">
+        <strong>{{ totalStockUnits() }}</strong> unidades disponibles
+      </span>
+      <button
+        type="button"
+        class="btn btn-ghost"
+        (click)="loadCatalog()"
+        [disabled]="loading()"
+      >
+        Actualizar catálogo
+      </button>
+    </div>
+  </div>
+
+  <!-- Semantic <search> landmark for catalog filters and coupon -->
+  <search class="catalog-search-panel" aria-label="Filtrar catálogo oficial y cupón">
+    <form class="search-form" (submit)="onSearchSubmit($event)">
+      <div class="search-controls-row">
+        <div class="field search-input-field">
+          <label class="field-label" for="catalog-search-input">Buscar componente</label>
+          <p class="field-hint" id="catalog-search-hint">
+            Filtra por nombre, descripción o etiqueta (ej. plasma, titanio, aegis).
+          </p>
+          <input
+            id="catalog-search-input"
+            class="field-control"
+            type="search"
+            [value]="searchQuery()"
+            (input)="onSearchInput($event)"
+            aria-describedby="catalog-search-hint"
+            placeholder="Buscar Laser Plasma, Escudo Titan, Chasis..."
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="field coupon-input-field">
+          <label class="field-label" for="catalog-coupon-input">Cupón promocional (opcional)</label>
+          <p class="field-hint" id="catalog-coupon-hint">
+            Se aplica al confirmar compra. Prueba el código oficial
+            <button
+              type="button"
+              class="inline-coupon-chip"
+              (click)="applyDefaultCoupon()"
+            >
+              ROBOTS15 (-15%)
+            </button>
+          </p>
+          <input
+            id="catalog-coupon-input"
+            class="field-control mono"
+            type="text"
+            [value]="couponCode()"
+            (input)="onCouponInput($event)"
+            aria-describedby="catalog-coupon-hint"
+            placeholder="Ej. ROBOTS15"
+            maxlength="32"
+            autocomplete="off"
+          />
+        </div>
+      </div>
+
+      <div class="filter-bar">
+        <div class="type-filter-group" role="group" aria-label="Filtrar por categoría de componente">
+          @for (tipo of filterTypes; track tipo) {
+            <button
+              type="button"
+              class="filter-chip"
+              [class.filter-chip-active]="selectedTipo() === tipo"
+              [attr.aria-pressed]="selectedTipo() === tipo"
+              (click)="selectTipo(tipo)"
+            >
+              {{ tipo === 'TODOS' ? 'Todos' : formatTipoLabel(tipo) }}
+            </button>
+          }
+        </div>
+
+        @if (selectedTag() || searchQuery() || selectedTipo() !== 'TODOS') {
+          <div class="active-filters">
+            @if (selectedTag()) {
+              <span class="active-tag-pill">
+                Tag: #{{ selectedTag() }}
+                <button
+                  type="button"
+                  class="tag-clear-btn"
+                  (click)="filterByTag(selectedTag())"
+                  [attr.aria-label]="'Quitar filtro de etiqueta ' + selectedTag()"
+                >
+                  ×
+                </button>
+              </span>
+            }
+            <button type="button" class="btn btn-ghost btn-compact" (click)="clearFilters()">
+              Limpiar filtros
+            </button>
+          </div>
+        }
+      </div>
+    </form>
+  </search>
+
+  @if (loading()) {
+    <div class="state-panel" role="status" aria-live="polite">
+      <h3>Consultando inventario oficial…</h3>
+      <p>Cargando componentes disponibles desde el microservicio de Tienda.</p>
+    </div>
+  } @else if (loadError()) {
+    <div class="state-panel state-panel-error" role="alert">
+      <h3>No se pudo cargar el catálogo</h3>
+      <p>{{ loadError() }}</p>
+      <button type="button" class="btn btn-secondary" (click)="loadCatalog()">
+        Reintentar
+      </button>
+    </div>
+  } @else if (items().length === 0) {
+    <div class="state-panel">
+      <h3>Sin resultados en el catálogo</h3>
+      <p>No encontramos componentes que coincidan con tu búsqueda o categoría seleccionada.</p>
+      <button type="button" class="btn btn-secondary" (click)="clearFilters()">
+        Ver catálogo completo
+      </button>
+    </div>
+  } @else {
+    <div class="catalog-grid">
+      @for (item of items(); track item._id) {
+        <article class="card" [attr.data-tipo]="item.tipo">
+          <!-- Region 1: Artwork & Stock/HP overlay -->
+          <div class="card-media">
+            <div class="card-media-badges">
+              <span class="badge badge-hp">100% HP</span>
+              <span [class]="stockBadgeClass(item.stock)">
+                {{ stockLabel(item.stock) }}
+              </span>
+            </div>
+            <app-item-artwork [tipo]="item.tipo" [nombre]="item.nombre" />
+          </div>
+
+          <!-- Region 2: Title & Stat Badge (Figura 1) -->
+          <header class="card-header">
+            <h3 class="card-title">{{ item.nombre }}</h3>
+            <p class="card-stat-line">
+              <span [class]="badgeClassForTipo(item.tipo)">
+                {{ formatStatBadge(item) }}
+              </span>
+            </p>
+          </header>
+
+          <!-- Region 3: Description & Interactive Tags -->
+          <div class="card-body">
+            <p class="card-description">
+              {{ item.descripcion || 'Componente oficial certificado de fábrica para combate en arena.' }}
+            </p>
+            @if (item.tags.length > 0) {
+              <div class="card-tags" aria-label="Etiquetas del producto">
+                @for (tag of item.tags; track tag) {
+                  <button
+                    type="button"
+                    class="tag-pill"
+                    [class.tag-pill-active]="selectedTag() === tag"
+                    (click)="filterByTag(tag)"
+                    [attr.aria-pressed]="selectedTag() === tag"
+                  >
+                    #{{ tag }}
+                  </button>
+                }
+              </div>
+            }
+          </div>
+
+          <!-- Region 4: Price & Action Buttons -->
+          <footer class="card-footer">
+            <div class="card-price-block">
+              <span class="price-caption">Precio oficial</span>
+              <span class="card-price mono">{{ formatCredits(item.precio) }}</span>
+            </div>
+            <div class="card-actions">
+              <button
+                type="button"
+                class="btn btn-secondary"
+                (click)="openDetailModal(item)"
+              >
+                Ver detalle
+              </button>
+              <button
+                type="button"
+                class="btn btn-emerald"
+                [disabled]="item.stock <= 0"
+                (click)="openBuyModal(item)"
+              >
+                {{ item.stock > 0 ? 'COMPRAR' : 'AGOTADO' }}
+              </button>
+            </div>
+          </footer>
+        </article>
+      }
+    </div>
+  }
+</section>
+
+<!-- Native Modal Dialog: Product Detail (GET /api/v1/tienda/items/:id) -->
+<dialog
+  #detailDialog
+  aria-labelledby="detail-dialog-title"
+  [attr.closedby]="'any'"
+  (close)="onDetailDialogClose()"
+  (pointerdown)="onDetailPointerDown($event)"
+  (pointerup)="onDetailPointerUp($event)"
+>
+  <header class="dialog-header">
+    <div>
+      <h2 id="detail-dialog-title" class="dialog-title">
+        {{ activeDetail()?.nombre ?? 'Ficha técnica del componente' }}
+      </h2>
+      <p class="dialog-subtitle">Especificación oficial de fábrica · Integridad 100% HP</p>
+    </div>
+    <button
+      type="button"
+      class="dialog-close-btn"
+      aria-label="Cerrar detalle del producto"
+      (click)="closeDetailModal('close-button')"
+    >
+      ×
+    </button>
+  </header>
+
+  <div class="dialog-body">
+    @if (detailLoading()) {
+      <p class="dialog-loading" role="status">Cargando ficha técnica desde la API…</p>
+    } @else if (detailError()) {
+      <div class="state-panel state-panel-error" role="alert">
+        <h3>Error al consultar el producto</h3>
+        <p>{{ detailError() }}</p>
+      </div>
+    } @else if (activeDetail()) {
+      @if (activeDetail(); as detail) {
+      <app-item-artwork [tipo]="detail.tipo" [nombre]="detail.nombre" />
+
+      <div class="detail-metrics-grid">
+        <div class="metric-box">
+          <span class="metric-label">Categoría</span>
+          <strong class="metric-value">{{ formatTipoLabel(detail.tipo) }}</strong>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">Precio oficial</span>
+          <strong class="metric-value price-accent mono">{{ formatCredits(detail.precio) }}</strong>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">Fuerza (Dmg)</span>
+          <strong class="metric-value mono">+{{ detail.atributos.fuerza }}</strong>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">Defensa (Def)</span>
+          <strong class="metric-value mono">+{{ detail.atributos.defensa }}</strong>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">Stock disponible</span>
+          <strong class="metric-value mono">{{ detail.stock }} uds.</strong>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">Integridad</span>
+          <strong class="metric-value hp-accent">100% HP</strong>
+        </div>
+      </div>
+
+      <div class="detail-description-block">
+        <h3>Descripción técnica</h3>
+        <p>{{ detail.descripcion || 'Sin descripción adicional registrada.' }}</p>
+      </div>
+
+      @if (detail.tags.length > 0) {
+        <div class="detail-tags">
+          @for (tag of detail.tags; track tag) {
+            <span class="badge badge-arma">#{{ tag }}</span>
+          }
+        </div>
+      }
+
+      <p class="detail-id-line">
+        ID de catálogo: <code class="mono">{{ detail._id }}</code>
+      </p>
+      }
+    }
+  </div>
+
+  <footer class="dialog-footer">
+    <button
+      type="button"
+      class="btn btn-secondary"
+      (click)="closeDetailModal('cancel')"
+    >
+      Cerrar
+    </button>
+    @if (activeDetail(); as detail) {
+      <button
+        type="button"
+        class="btn btn-emerald"
+        [disabled]="detail.stock <= 0"
+        (click)="buyFromDetail()"
+      >
+        {{ detail.stock > 0 ? 'COMPRAR AHORA' : 'AGOTADO' }}
+      </button>
+    }
+  </footer>
+</dialog>
+
+<!-- Native Modal Dialog: Purchase Confirmation (POST /api/v1/tienda/comprar) -->
+<dialog
+  #buyDialog
+  aria-labelledby="buy-dialog-title"
+  [attr.closedby]="'any'"
+  (close)="onBuyDialogClose()"
+  (pointerdown)="onBuyPointerDown($event)"
+  (pointerup)="onBuyPointerUp($event)"
+>
+  <header class="dialog-header">
+    <div>
+      <h2 id="buy-dialog-title" class="dialog-title">Confirmar orden de compra</h2>
+      <p class="dialog-subtitle">
+        El importe se debitará de la billetera de <strong>{{ pilotName() }}</strong> y el ítem se enviará a su Garaje.
+      </p>
+    </div>
+    <button
+      type="button"
+      class="dialog-close-btn"
+      aria-label="Cerrar confirmación de compra"
+      [disabled]="purchasing()"
+      (click)="closeBuyModal('close-button')"
+    >
+      ×
+    </button>
+  </header>
+
+  @if (selectedForPurchase(); as item) {
+    <form (submit)="confirmPurchase($event)" novalidate>
+      <div class="dialog-body">
+        <div class="purchase-summary-card">
+          <div class="purchase-summary-head">
+            <div>
+              <h3 class="purchase-item-name">{{ item.nombre }}</h3>
+              <span [class]="badgeClassForTipo(item.tipo)">
+                {{ formatStatBadge(item) }}
+              </span>
+            </div>
+            <div class="purchase-item-price mono">{{ formatCredits(item.precio) }}</div>
+          </div>
+
+          <dl class="purchase-breakdown">
+            <div>
+              <dt>Piloto comprador</dt>
+              <dd>{{ pilotName() }} (<span class="mono">{{ jugadorId() }}</span>)</dd>
+            </div>
+            <div>
+              <dt>Saldo actual</dt>
+              <dd class="mono">
+                {{ pilotBalance() !== null ? formatCredits(pilotBalance()) : 'Consultando…' }}
+              </dd>
+            </div>
+            <div>
+              <dt>Stock restante</dt>
+              <dd class="mono">{{ item.stock }} unidades</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="modal-coupon-input">Cupón de descuento (opcional)</label>
+          <p class="field-hint" id="modal-coupon-hint">
+            Ingresa un cupón activo como <strong>ROBOTS15</strong> para descontar el porcentaje en servidor.
+          </p>
+          <input
+            id="modal-coupon-input"
+            class="field-control mono"
+            type="text"
+            [value]="modalCoupon()"
+            (input)="onModalCouponInput($event)"
+            aria-describedby="modal-coupon-hint"
+            placeholder="Sin cupón"
+            maxlength="32"
+            autocomplete="off"
+            [disabled]="purchasing()"
+          />
+        </div>
+
+        @if (hasInsufficientBaseBalance()) {
+          <div class="inline-alert inline-alert-warning" role="note">
+            <svg class="field-error-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+              <path
+                fill-rule="evenodd"
+                d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 6a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 6zm0 9a1 1 0 100-2 1 1 0 000 2z"
+                clip-rule="evenodd"
+              />
+            </svg>
+            <span>
+              El precio base supera tu saldo actual ({{ formatCredits(pilotBalance()) }}). Puedes aplicar un cupón válido o recargar fondos en Garaje.
+            </span>
+          </div>
+        }
+
+        @if (purchaseError()) {
+          <div class="inline-alert inline-alert-error" role="alert">
+            <svg class="field-error-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+              <path
+                fill-rule="evenodd"
+                d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.28 7.22a.75.75 0 00-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 101.06 1.06L10 11.06l1.72 1.72a.75.75 0 101.06-1.06L11.06 10l1.72-1.72a.75.75 0 00-1.06-1.06L10 8.94 8.28 7.22z"
+                clip-rule="evenodd"
+              />
+            </svg>
+            <span>{{ purchaseError() }}</span>
+          </div>
+        }
+      </div>
+
+      <footer class="dialog-footer">
+        <button
+          type="button"
+          class="btn btn-secondary"
+          [disabled]="purchasing()"
+          (click)="closeBuyModal('cancel')"
+        >
+          Cancelar
+        </button>
+        <button
+          type="submit"
+          class="btn btn-emerald"
+          [disabled]="purchasing()"
+        >
+          {{ purchasing() ? 'Procesando compra…' : 'Confirmar compra' }}
+        </button>
+      </footer>
+    </form>
+  }
+</dialog>

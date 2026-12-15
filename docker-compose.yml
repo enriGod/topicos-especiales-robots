@@ -1,0 +1,237 @@
+services:
+  # ============================================================================
+  # BASES DE DATOS MONGODB AUTÓNOMAS (4 BBDD INDEPENDIENTES)
+  # ============================================================================
+  mongo-tienda:
+    image: mongo:7
+    container_name: robots-mongo-tienda
+    ports:
+      - "27018:27017"
+    environment:
+      MONGO_INITDB_DATABASE: tienda_db
+    volumes:
+      - mongo_tienda_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - robots-net
+
+  mongo-chatarreria:
+    image: mongo:7
+    container_name: robots-mongo-chatarreria
+    ports:
+      - "27019:27017"
+    environment:
+      MONGO_INITDB_DATABASE: chatarreria_db
+    volumes:
+      - mongo_chatarreria_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - robots-net
+
+  mongo-garaje:
+    image: mongo:7
+    container_name: robots-mongo-garaje
+    ports:
+      - "27020:27017"
+    environment:
+      MONGO_INITDB_DATABASE: jugadores_garaje_db
+    volumes:
+      - mongo_garaje_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - robots-net
+
+  mongo-arena:
+    image: mongo:7
+    container_name: robots-mongo-arena
+    ports:
+      - "27021:27017"
+    environment:
+      MONGO_INITDB_DATABASE: arena_combate_db
+    volumes:
+      - mongo_arena_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - robots-net
+
+  # ============================================================================
+  # MICROSERVICIOS BACKEND NODE.JS (40 APIS REST: 10 POR MÓDULO)
+  # ============================================================================
+  tienda-api:
+    build:
+      context: ./services/modulo-1-tienda/backend
+      dockerfile: Dockerfile
+    container_name: robots-tienda-api
+    ports:
+      - "3001:3001"
+    environment:
+      PORT: 3001
+      MONGODB_URI: mongodb://mongo-tienda:27017/tienda_db
+      GARAJE_SERVICE_URL: http://garaje-api:3003
+      SEED_ON_START: "true"
+    depends_on:
+      mongo-tienda:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - robots-net
+
+  chatarreria-api:
+    build:
+      context: ./services/modulo-2-chatarreria/backend
+      dockerfile: Dockerfile
+    container_name: robots-chatarreria-api
+    ports:
+      - "3002:3002"
+    environment:
+      PORT: 3002
+      MONGODB_URI: mongodb://mongo-chatarreria:27017/chatarreria_db
+      GARAJE_SERVICE_URL: http://garaje-api:3003
+      SEED_ON_START: "true"
+    depends_on:
+      mongo-chatarreria:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3002/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - robots-net
+
+  garaje-api:
+    build:
+      context: ./services/modulo-3-garaje/backend
+      dockerfile: Dockerfile
+    container_name: robots-garaje-api
+    ports:
+      - "3003:3003"
+    environment:
+      PORT: 3003
+      MONGODB_URI: mongodb://mongo-garaje:27017/jugadores_garaje_db
+      TIENDA_SERVICE_URL: http://tienda-api:3001
+      CHATARRERIA_SERVICE_URL: http://chatarreria-api:3002
+      SEED_ON_START: "true"
+    depends_on:
+      mongo-garaje:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3003/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - robots-net
+
+  arena-api:
+    build:
+      context: ./services/modulo-4-arena/backend
+      dockerfile: Dockerfile
+    container_name: robots-arena-api
+    ports:
+      - "3004:3004"
+    environment:
+      PORT: 3004
+      MONGODB_URI: mongodb://mongo-arena:27017/arena_combate_db
+      GARAJE_SERVICE_URL: http://garaje-api:3003
+      CHATARRERIA_SERVICE_URL: http://chatarreria-api:3002
+      SEED_ON_START: "true"
+    depends_on:
+      mongo-arena:
+        condition: service_healthy
+      garaje-api:
+        condition: service_healthy
+      chatarreria-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3004/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - robots-net
+
+  # ============================================================================
+  # FRONTENDS ANGULAR (4 APLICACIONES INDEPENDIENTES SERVIDAS CON NGINX)
+  # ============================================================================
+  tienda-web:
+    build:
+      context: ./services/modulo-1-tienda/frontend
+      dockerfile: Dockerfile
+    container_name: robots-tienda-web
+    ports:
+      - "4201:80"
+    depends_on:
+      - tienda-api
+      - garaje-api
+    networks:
+      - robots-net
+
+  chatarreria-web:
+    build:
+      context: ./services/modulo-2-chatarreria/frontend
+      dockerfile: Dockerfile
+    container_name: robots-chatarreria-web
+    ports:
+      - "4202:80"
+    depends_on:
+      - chatarreria-api
+      - garaje-api
+    networks:
+      - robots-net
+
+  garaje-web:
+    build:
+      context: ./services/modulo-3-garaje/frontend
+      dockerfile: Dockerfile
+    container_name: robots-garaje-web
+    ports:
+      - "4203:80"
+    depends_on:
+      - garaje-api
+    networks:
+      - robots-net
+
+  arena-web:
+    build:
+      context: ./services/modulo-4-arena/frontend
+      dockerfile: Dockerfile
+    container_name: robots-arena-web
+    ports:
+      - "4204:80"
+    depends_on:
+      - arena-api
+      - garaje-api
+      - chatarreria-api
+    networks:
+      - robots-net
+
+volumes:
+  mongo_tienda_data:
+  mongo_chatarreria_data:
+  mongo_garaje_data:
+  mongo_arena_data:
+
+networks:
+  robots-net:
+    driver: bridge

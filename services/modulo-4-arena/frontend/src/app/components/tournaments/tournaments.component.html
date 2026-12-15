@@ -1,0 +1,188 @@
+<section class="tournaments-section" aria-labelledby="tournaments-heading">
+  <header class="section-header">
+    <div>
+      <h2 id="tournaments-heading" class="section-title">Torneos Eliminatorios</h2>
+      <p class="section-subtitle">
+        Genera llaves de eliminación directa (<code class="mono">Cuartos → Semifinal → Final</code>) vía <code class="mono">POST /api/v1/arena/torneos/crear</code>.
+      </p>
+    </div>
+  </header>
+
+  <div class="tournaments-layout">
+    <!-- Creation Form Card -->
+    <article class="card tournament-form-card">
+      <h3 class="card-heading">Crear Nueva Llave Eliminatoria</h3>
+
+      @if (apiError()) {
+        <div class="error-banner" role="alert">
+          <span>{{ apiError() }}</span>
+        </div>
+      }
+
+      <form class="tournament-form" (ngSubmit)="crearTorneo()" novalidate>
+        <div class="form-field">
+          <label class="form-label" for="torneo-nombre">Nombre del Torneo</label>
+          <p id="torneo-nombre-hint" class="field-hint">
+            Identificador público del campeonato (mínimo 3 caracteres).
+          </p>
+          <input
+            id="torneo-nombre"
+            name="nombreTorneo"
+            type="text"
+            class="form-control"
+            placeholder="Ej. Copa Chatarra 2026"
+            [ngModel]="nombreTorneo()"
+            (ngModelChange)="nombreTorneo.set($event)"
+            (blur)="nombreTouched.set(true)"
+            [attr.aria-describedby]="'torneo-nombre-hint' + (nombreError() ? ' torneo-nombre-error' : '')"
+            [attr.aria-invalid]="nombreError() ? 'true' : null"
+            [class.user-invalid-fallback]="!!nombreError()"
+            required
+            minlength="3"
+          />
+          @if (nombreError()) {
+            <p id="torneo-nombre-error" class="field-error" role="alert">{{ nombreError() }}</p>
+          }
+        </div>
+
+        <div class="form-field">
+          <label class="form-label" for="torneo-cupos">Capacidad del Bracket (max_robots)</label>
+          <p id="torneo-cupos-hint" class="field-hint">
+            Define cuántas rondas eliminatorias se generarán (4 = Semifinal/Final, 8 = Cuartos/Semifinal/Final).
+          </p>
+          <select
+            id="torneo-cupos"
+            name="maxRobots"
+            class="form-control"
+            [ngModel]="maxRobots()"
+            (ngModelChange)="onMaxRobotsChange($event)"
+            aria-describedby="torneo-cupos-hint"
+          >
+            <option [value]="4">4 Robots (Semifinal → Final)</option>
+            <option [value]="8">8 Robots (Cuartos → Semifinal → Final)</option>
+            <option [value]="16">16 Robots (Octavos → Cuartos → Semifinal → Final)</option>
+          </select>
+        </div>
+
+        <div class="form-field">
+          <div class="label-action-row">
+            <label class="form-label" for="torneo-participantes">Participantes Inscritos (Opcional)</label>
+            <button
+              type="button"
+              class="btn btn--ghost btn--sm"
+              (click)="cargarPilotosRanking()"
+            >
+              Cargar Pilotos del Ranking
+            </button>
+          </div>
+          <p id="torneo-participantes-hint" class="field-hint">
+            Separa los nombres o IDs con comas o saltos de línea. Los cupos vacíos se completan automáticamente como "Cupo #N".
+          </p>
+          <textarea
+            id="torneo-participantes"
+            name="participantesTexto"
+            class="form-control"
+            [ngModel]="participantesTexto()"
+            (ngModelChange)="participantesTexto.set($event)"
+            aria-describedby="torneo-participantes-hint"
+            rows="3"
+          ></textarea>
+        </div>
+
+        <button
+          type="submit"
+          class="btn btn--primary"
+          [disabled]="creating()"
+        >
+          {{ creating() ? 'Generando llaves...' : 'Generar Bracket Eliminatorio' }}
+        </button>
+      </form>
+    </article>
+
+    <!-- Visual CSS Grid Bracket Display -->
+    <article class="card bracket-card">
+      <div class="bracket-card-header">
+        <div>
+          <h3 id="bracket-view-heading" class="card-heading">
+            @if (torneoActivo(); as active) {
+              {{ active.nombre_torneo }}
+            } @else {
+              Vista de Llaves Eliminatorias
+            }
+          </h3>
+          @if (torneoActivo(); as active) {
+            <div class="bracket-meta">
+              <span class="badge badge--emerald">{{ active.estado }}</span>
+              <span class="badge badge--cyan num">{{ active.max_robots }} Cupos</span>
+              <span class="mono meta-id">ID: {{ active.torneo_id.slice(-8) }}</span>
+            </div>
+          }
+        </div>
+
+        @if (torneos().length > 1) {
+          <div class="torneo-switcher">
+            <label class="visually-hidden" for="torneo-history-select">Cambiar torneo creado</label>
+            <select
+              id="torneo-history-select"
+              class="form-control"
+              [ngModel]="selectedTorneoId()"
+              (ngModelChange)="selectedTorneoId.set($event)"
+            >
+              @for (t of torneos(); track t.torneo_id) {
+                <option [value]="t.torneo_id">{{ t.nombre_torneo }} ({{ t.max_robots }})</option>
+              }
+            </select>
+          </div>
+        }
+      </div>
+
+      @if (torneoActivo(); as active) {
+        <div
+          class="bracket-scroll"
+          tabindex="0"
+          role="region"
+          aria-labelledby="bracket-view-heading"
+        >
+          <div
+            class="bracket-grid"
+            [style.--rounds-count]="active.llaves.length"
+          >
+            @for (ronda of active.llaves; track ronda.numero_ronda) {
+              <div class="bracket-round">
+                <header class="round-header">
+                  <span class="round-title">{{ ronda.ronda }}</span>
+                  <span class="badge badge--slate num">{{ ronda.partidos.length }}</span>
+                </header>
+
+                <div class="round-matches">
+                  @for (partido of ronda.partidos; track partido.llave_id) {
+                    <div class="match-node">
+                      <div class="match-node-top">
+                        <span class="mono match-id">{{ partido.llave_id }}</span>
+                        <span class="badge badge--amber">{{ partido.estado }}</span>
+                      </div>
+                      <div class="match-slot">
+                        <span class="slot-tag mono">A</span>
+                        <span class="slot-name">{{ partido.participante_1 }}</span>
+                      </div>
+                      <div class="match-divider" aria-hidden="true">vs</div>
+                      <div class="match-slot">
+                        <span class="slot-tag mono">B</span>
+                        <span class="slot-name">{{ partido.participante_2 }}</span>
+                      </div>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+      } @else {
+        <div class="empty-state">
+          <strong>Sin llaves generadas en esta sesión</strong>
+          <p>Usa el formulario de la izquierda (o pulsa "Cargar Pilotos del Ranking") para crear un torneo eliminatorio y visualizar el árbol de rondas.</p>
+        </div>
+      }
+    </article>
+  </div>
+</section>
